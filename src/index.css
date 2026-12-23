@@ -1,0 +1,197 @@
+@import "tailwindcss";
+
+/* فونت وزیر (نسخهٔ ارقام فارسی) */
+@font-face {
+  font-family: "Vazirmatn FD";
+  src: url("./assets/fonts/Vazirmatn-FD-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn FD";
+  src: url("./assets/fonts/Vazirmatn-FD-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn FD";
+  src: url("./assets/fonts/Vazirmatn-FD-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Vazirmatn FD";
+  src: url("./assets/fonts/Vazirmatn-FD-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #edf3f4;
+  --surface: #ffffff;
+  --sunken: #e2ebed;
+  --ink: #14243d;
+  --muted: #53647b;
+  --line: #cfdce0;
+  --lapis: #1b3a6b;
+  --lapis-soft: #dde6f3;
+  --teal: #0b7a7c;
+  --teal-soft: #d3ecea;
+  --anar: #bf2f55;
+  --anar-soft: #fae0e6;
+  --saffron: #a86d00;
+  --saffron-fill: #f0b445;
+  --saffron-soft: #fbeecb;
+  --leaf: #41762f;
+  --leaf-soft: #e0efd8;
+  --on-solid: #ffffff;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0a1528;
+  --surface: #12213b;
+  --sunken: #0d1a30;
+  --ink: #e8eef6;
+  --muted: #9db0c8;
+  --line: #26395a;
+  --lapis: #a9c4ee;
+  --lapis-soft: #1c3055;
+  --teal: #4cc9c4;
+  --teal-soft: #103c44;
+  --anar: #f58aa2;
+  --anar-soft: #451f31;
+  --saffron: #f3c25d;
+  --saffron-fill: #f0b445;
+  --saffron-soft: #3d3118;
+  --leaf: #97cf80;
+  --leaf-soft: #1f3a22;
+  --on-solid: #0a1528;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Vazirmatn FD", "Vazirmatn", Vazir, Tahoma, sans-serif;
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-lapis: var(--lapis);
+  --color-lapis-soft: var(--lapis-soft);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-anar: var(--anar);
+  --color-anar-soft: var(--anar-soft);
+  --color-saffron: var(--saffron);
+  --color-saffron-fill: var(--saffron-fill);
+  --color-saffron-soft: var(--saffron-soft);
+  --color-leaf: var(--leaf);
+  --color-leaf-soft: var(--leaf-soft);
+  --color-on-solid: var(--on-solid);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: calc(16px * var(--font-scale, 1));
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+  body {
+    margin: 0;
+    line-height: 1.9;
+    overflow-x: hidden;
+  }
+  h1, h2, h3, h4 {
+    line-height: 1.55;
+    text-wrap: balance;
+  }
+  p, li { text-wrap: pretty; }
+  button, input, select, textarea { font-family: inherit; }
+  button:not(:disabled), summary, select { cursor: pointer; }
+  :focus-visible {
+    outline: 2.5px solid var(--teal);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  input[type="number"]::-webkit-inner-spin-button { display: none; }
+  input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
+  ::selection { background: var(--saffron-fill); color: #14243d; }
+}
+
+@layer components {
+  .arabic {
+    font-size: calc(1.4rem * var(--arabic-scale, 1));
+    line-height: 2.45;
+    font-weight: 500;
+    word-spacing: 0.08em;
+  }
+  .field {
+    width: 100%;
+    min-height: 46px;
+    border-radius: 12px;
+    border: 1.5px solid var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 0.5rem 0.85rem;
+    transition: border-color 0.15s;
+  }
+  .field:hover { border-color: var(--muted); }
+  .field:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .field::placeholder { color: var(--muted); opacity: 0.8; }
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+  .no-bar { scrollbar-width: none; }
+  .no-bar::-webkit-scrollbar { display: none; }
+
+  /* حاشیهٔ تذهیبی برای متن دعا */
+  .tazhib {
+    position: relative;
+    border-radius: 4px;
+    background: var(--surface);
+    border: 1.5px solid var(--saffron-fill);
+    outline: 1px solid var(--teal);
+    outline-offset: 5px;
+    margin: 7px;
+  }
+}
+
+@keyframes sway {
+  0%, 100% { transform: rotate(-4deg); }
+  50% { transform: rotate(4deg); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+@keyframes sheet-in {
+  from { transform: translateY(24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.anim-sway { animation: sway 5.5s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0%; }
+.anim-twinkle { animation: twinkle 4s ease-in-out infinite; }
+.anim-sheet { animation: sheet-in 0.22s ease-out; }
+.anim-fade { animation: fade-in 0.18s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff; }
+  :root, .dark {
+    --bg: #fff; --surface: #fff; --sunken: #f3f3f3; --ink: #111; --muted: #444; --line: #bbb;
+  }
+}
