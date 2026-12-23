@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Calculator, CalendarDays, ChartLine, ChevronDown, HandHeart, HeartPulse, House, Leaf, Library, Menu, MoonStar, Music, NotebookPen, Plus, Printer, Route as RouteI, ScrollText, Search, Settings as Cog, Siren, Sun, Syringe, Tag, Blocks, type LucideIcon } from "lucide-react";
-import { AppProvider, useApp, type LogType } from "@/lib/store";
+import { BookOpen, Calculator, CalendarDays, ChartLine, ChevronDown, HandHeart, HeartPulse, House, Leaf, Library, Menu, MoonStar, Music, NotebookPen, Plus, Printer, Route as RouteI, ScrollText, Search, Settings as Cog, Siren, Sun, Syringe, Tag, Upload, Blocks, type LucideIcon } from "lucide-react";
+import { AppProvider, readBackup, useApp, type LogType } from "@/lib/store";
 import { fmtAge, fmtDate } from "@/lib/jalali";
 import { go, useRoute, type PageId } from "@/lib/nav";
 import { search } from "@/lib/search";
 import { Btn, Callout, Sheet } from "@/components/ui";
 import { LogSheet, TimerBar } from "@/components/logs";
 import { BabyForm } from "@/components/BabyForm";
+import { InstallButton } from "@/components/Install";
 import { Cradle } from "@/components/Sky";
 import { cn } from "@/utils/cn";
 import { Home } from "@/pages/Home";
@@ -64,6 +65,12 @@ function SearchSheet({ onClose }: { onClose: () => void }) {
 }
 
 function Welcome() {
+  const { set, toast } = useApp();
+  const file = useRef<HTMLInputElement>(null);
+  const [err, setErr] = useState(false);
+  const restore = async (f: File) => {
+    try { const d = await readBackup(f); set(() => d); toast("داده‌ها بازگردانده شد"); go("home"); } catch { setErr(true); }
+  };
   return (
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <div className="relative flex flex-col items-center justify-center overflow-hidden px-6 py-10 text-center text-white" style={{ background: "linear-gradient(180deg,#0a1730,#122c57 62%,#1d4a72)" }}>
@@ -74,7 +81,11 @@ function Welcome() {
         <h1 className="text-5xl font-black sm:text-6xl">گهواره</h1>
         <p className="mt-3 max-w-md text-lg text-white/90">همراه بیست‌وشش هفتهٔ نخست: ثبت روزانه، واکسن، رشد و علائم خطر، در کنار دعاهای مستند و طب ایرانیِ سنجیده با پژوهش.</p>
       </div>
-      <div className="flex items-center justify-center px-5 py-10"><div className="w-full max-w-lg"><h2 className="text-2xl font-black">از نوزادتان بگویید</h2><p className="mb-6 text-muted">تاریخ‌ها و راهنماها با همین اطلاعات تنظیم می‌شود. همه‌چیز فقط در همین دستگاه می‌ماند.</p><BabyForm onDone={() => go("home")} /></div></div>
+      <div className="flex items-center justify-center px-5 py-10"><div className="w-full max-w-lg"><h2 className="text-2xl font-black">از نوزادتان بگویید</h2><p className="mb-6 text-muted">تاریخ‌ها و راهنماها با همین اطلاعات تنظیم می‌شود. همه‌چیز فقط در همین دستگاه می‌ماند.</p><BabyForm onDone={() => go("home")} />
+        <div className="mt-6 flex flex-wrap gap-3 border-t border-line pt-5"><InstallButton variant="line" /><Btn variant="ghost" onClick={() => file.current?.click()}><Upload size={18} />بازگرداندن پشتیبان</Btn></div>
+        <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ""; }} />
+        {err && <p role="alert" className="mt-3 font-medium text-anar">این فایل، پشتیبان گهواره نیست یا آسیب دیده است.</p>}
+      </div></div>
     </div>
   );
 }

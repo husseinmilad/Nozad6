@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Download, ImagePlus, Pencil, Plus, Printer, Trash2, Upload, UserPlus } from "lucide-react";
-import { EMPTY, lastDays, sumDay, uid, useApp, type Baby, type Memory, type State } from "@/lib/store";
+import { EMPTY, lastDays, readBackup, sumDay, uid, useApp, type Baby, type Memory, type State } from "@/lib/store";
 import { fa, faNum, fmtAge, fmtDate, fmtTime, isoOf, todayISO } from "@/lib/jalali";
 import { VISITS } from "@/data/schedule";
 import { STAGES } from "@/data/milestones";
@@ -8,6 +8,8 @@ import { SOURCES } from "@/data/sources";
 import { METRICS, type Metric } from "@/lib/who";
 import { GrowthChart } from "./Growth";
 import { BabyForm } from "@/components/BabyForm";
+import { InstallButton } from "@/components/Install";
+import { useInstallMode } from "@/lib/pwa";
 import { Btn, Callout, Choice, DateField, Empty, Field, PageHead, Sheet, Tabs } from "@/components/ui";
 
 /* ───────── دفتر خاطرات ───────── */
@@ -127,6 +129,7 @@ export function Settings() {
   const [err, setErr] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const S = state.settings;
+  const installed = useInstallMode() === "installed";
   const upd = (p: Partial<State["settings"]>) => set((s) => ({ ...s, settings: { ...s.settings, ...p } }));
   const save = () => {
     const a = document.createElement("a");
@@ -138,10 +141,9 @@ export function Settings() {
   };
   const restore = async (f: File) => {
     try {
-      const d = JSON.parse(await f.text()) as State;
-      if (!Array.isArray(d.babies) || !Array.isArray(d.logs)) throw new Error("shape");
+      const d = await readBackup(f);
       const before = state;
-      set(() => ({ ...EMPTY, ...d, settings: { ...EMPTY.settings, ...d.settings } }));
+      set(() => d);
       setErr("");
       toast("داده‌ها بازگردانده شد", () => set(() => before));
     } catch { setErr("این فایل، پشتیبان گهواره نیست یا آسیب دیده است. فایل JSON ساخته‌شده در همین صفحه را انتخاب کنید."); }
@@ -149,6 +151,7 @@ export function Settings() {
   return (
     <div className="max-w-2xl">
       <PageHead title="تنظیمات" />
+      {!installed && <section className="mb-8"><h2 className="mb-1 text-lg font-black">نصب برنامه</h2><p className="mb-3 text-muted">گهواره مثل یک برنامهٔ مستقل روی گوشی می‌نشیند و بدون اینترنت هم کار می‌کند.</p><InstallButton /></section>}
       <section className="mb-8"><h2 className="mb-2 text-lg font-black">نوزادان</h2>
         <ul className="panel divide-y divide-line px-4">{state.babies.map((b) => (
           <li key={b.id} className="flex items-center gap-2 py-3"><button type="button" onClick={() => set((s) => ({ ...s, activeId: b.id }))} className="flex-1 text-right"><b>{b.name}</b>{b.id === baby.id && <span className="me-2 rounded-full bg-teal-soft px-2.5 text-sm font-bold text-teal ms-2">پروندهٔ باز</span>}<span className="block text-sm text-muted">{fmtAge(b.birthDate, todayISO())}، متولد {fmtDate(b.birthDate)}</span></button>
@@ -157,7 +160,7 @@ export function Settings() {
       <section className="mb-8 space-y-4"><h2 className="text-lg font-black">نمایش</h2>
         <div><span className="mb-1 block text-sm font-medium">زمینه؛ «خودکار» از ساعت ۱۹ تا ۶ تیره می‌شود</span><Choice label="زمینه" value={S.theme} onChange={(theme) => upd({ theme })} items={[{ id: "auto", t: "خودکار" }, { id: "light", t: "روشن" }, { id: "dark", t: "شب" }]} /></div>
         <div><span className="mb-1 block text-sm font-medium">اندازهٔ نوشته</span><Choice label="اندازهٔ نوشته" value={String(S.fontScale)} onChange={(v) => upd({ fontScale: Number(v) })} items={[{ id: "0.92", t: "کوچک" }, { id: "1", t: "معمولی" }, { id: "1.12", t: "بزرگ" }, { id: "1.25", t: "بزرگ‌تر" }]} /></div></section>
-      <section className="mb-8"><h2 className="mb-1 text-lg font-black">داده‌های شما</h2><p className="mb-3 text-muted">همه‌چیز فقط در همین مرورگر نگه داشته می‌شود و جایی فرستاده نمی‌شود. با پاک شدن دادهٔ مرورگر از بین می‌رود؛ هر هفته پشتیبان بگیرید.</p>
+      <section className="mb-8"><h2 className="mb-1 text-lg font-black">داده‌های شما</h2><p className="mb-3 text-muted">همه‌چیز فقط در همین دستگاه نگه داشته می‌شود و جایی فرستاده نمی‌شود. با حذف برنامه یا پاک شدن دادهٔ مرورگر از بین می‌رود؛ هر هفته پشتیبان بگیرید.</p>
         <div className="flex flex-wrap gap-2"><Btn onClick={save}><Download size={18} />گرفتن پشتیبان</Btn><Btn variant="line" onClick={() => file.current?.click()}><Upload size={18} />بازگرداندن</Btn><Btn variant="ghost" className="text-anar" onClick={() => setWipe("all")}><Trash2 size={18} />پاک کردن همه</Btn></div>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ""; }} />
         {err && <p role="alert" className="mt-3 font-medium text-anar">{err}</p>}</section>

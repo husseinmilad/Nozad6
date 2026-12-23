@@ -76,6 +76,13 @@ const load = (): State => {
   }
 };
 
+/** فایل پشتیبان را می‌خواند؛ اگر پشتیبان گهواره نباشد خطا می‌دهد */
+export const readBackup = async (f: File): Promise<State> => {
+  const d = JSON.parse(await f.text()) as State;
+  if (!Array.isArray(d.babies) || !Array.isArray(d.logs)) throw new Error("shape");
+  return { ...EMPTY, ...d, settings: { ...EMPTY.settings, ...d.settings } };
+};
+
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 export interface AgeInfo {
@@ -130,14 +137,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [note, setNote] = useState<{ msg: string; undo?: () => void } | null>(null);
   const noteTimer = useRef<number | undefined>(undefined);
 
+  const seen = useRef<string | null>(null);
+
   useEffect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      const raw = JSON.stringify(state);
+      localStorage.setItem(KEY, raw);
+      seen.current = raw;
       setSaveError(false);
     } catch {
       setSaveError(true);
     }
   }, [state]);
+
+  // برنامهٔ نصب‌شده و زبانهٔ مرورگر یک حافظه دارند؛ تغییر دیگری را بگیر تا دادهٔ کهنه روی آن ننویسد
+  useEffect(() => {
+    const sync = () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw && raw !== seen.current) { seen.current = raw; setState(load()); }
+      } catch { /* حافظه بسته است */ }
+    };
+    window.addEventListener("storage", sync);
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("pageshow", sync);
+    return () => {
+      window.removeEventListener("storage", sync);
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("pageshow", sync);
+    };
+  }, []);
 
   useEffect(() => {
     const t = window.setInterval(() => {

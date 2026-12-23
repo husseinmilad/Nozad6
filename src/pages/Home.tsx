@@ -4,6 +4,7 @@ import { useApp, sumDay, type LogType } from "@/lib/store";
 import { addDays, ago, diffDays, fa, fmtAge, fmtDate, fmtDur, relDays } from "@/lib/jalali";
 import { go } from "@/lib/nav";
 import { Sky } from "@/components/Sky";
+import { InstallCard } from "@/components/Install";
 import { Btn, Callout, CheckRow } from "@/components/ui";
 import { useNow, useTimers } from "@/components/logs";
 import { WEEKS } from "@/data/weeks";
@@ -70,6 +71,8 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
       </Sky>
 
       {age.over && <Callout tone="good" title="شش ماه نخست کامل شد">واکسن شش‌ماهگی، شروع غذای کمکی و قطرهٔ آهن قدم‌های بعدی‌اند. شیر مادر تا دو سالگی ادامه دارد. ثبت‌ها و نمودارها همچنان کار می‌کنند.</Callout>}
+
+      <InstallCard />
 
       {/* وضعیت اکنون */}
       <section aria-label="وضعیت اکنون" className="panel grid divide-y divide-line overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">

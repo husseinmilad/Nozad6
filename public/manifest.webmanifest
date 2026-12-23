@@ -1,0 +1,24 @@
+{
+  "id": "/Nozad6/",
+  "name": "گهواره | مراقبت از نوزاد",
+  "short_name": "گهواره",
+  "description": "مراقبت از نوزاد تا شش‌ماهگی: ثبت روزانه، نمودار رشد، واکسن، علائم خطر و دعا. بدون اینترنت هم کار می‌کند.",
+  "lang": "fa",
+  "dir": "rtl",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1f3d",
+  "theme_color": "#0e1f3d",
+  "categories": ["health", "lifestyle"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "ثبت روزانه", "url": "./#/tracker", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "علائم خطر", "url": "./#/danger", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
