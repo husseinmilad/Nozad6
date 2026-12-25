@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Download, ImagePlus, Pencil, Plus, Printer, Trash2, Upload, UserPlus } from "lucide-react";
+import { Bell, Download, FileSpreadsheet, ImagePlus, Pencil, Plus, Printer, Trash2, Upload, UserPlus } from "lucide-react";
 import { EMPTY, lastDays, readBackup, sumDay, uid, useApp, type Baby, type Memory, type State } from "@/lib/store";
 import { diffDays, fa, faNum, fmtAge, fmtDate, fmtTime, isoOf, relDays, todayISO } from "@/lib/jalali";
 import { VISITS } from "@/data/schedule";
@@ -10,6 +10,8 @@ import { GrowthChart } from "./Growth";
 import { BabyForm } from "@/components/BabyForm";
 import { InstallButton } from "@/components/Install";
 import { useInstallMode } from "@/lib/pwa";
+import { notificationPermission, requestNotificationPermission, showTestNotification } from "@/lib/notify";
+import { downloadCSV, logsToCSV } from "@/lib/export";
 import { Btn, Callout, Choice, DateField, Empty, Field, PageHead, Sheet, Tabs } from "@/components/ui";
 
 /* ───────── دفتر خاطرات ───────── */
@@ -130,6 +132,7 @@ export function Settings() {
   const file = useRef<HTMLInputElement>(null);
   const S = state.settings;
   const installed = useInstallMode() === "installed";
+  const [perm, setPerm] = useState(notificationPermission());
   const upd = (p: Partial<State["settings"]>) => set((s) => ({ ...s, settings: { ...s.settings, ...p } }));
   const save = () => {
     const a = document.createElement("a");
@@ -161,13 +164,30 @@ export function Settings() {
       <section className="mb-8 space-y-4"><h2 className="text-lg font-black">نمایش</h2>
         <div><span className="mb-1 block text-sm font-medium">زمینه؛ «خودکار» از ساعت ۱۹ تا ۶ تیره می‌شود</span><Choice label="زمینه" value={S.theme} onChange={(theme) => upd({ theme })} items={[{ id: "auto", t: "خودکار" }, { id: "light", t: "روشن" }, { id: "dark", t: "شب" }]} /></div>
         <div><span className="mb-1 block text-sm font-medium">اندازهٔ نوشته</span><Choice label="اندازهٔ نوشته" value={String(S.fontScale)} onChange={(v) => upd({ fontScale: Number(v) })} items={[{ id: "0.92", t: "کوچک" }, { id: "1", t: "معمولی" }, { id: "1.12", t: "بزرگ" }, { id: "1.25", t: "بزرگ‌تر" }]} /></div></section>
+      <section className="mb-8 space-y-4"><h2 className="text-lg font-black">یادآوری‌ها</h2>
+        <p className="text-muted">وقتی روشن است، موعد واکسن و مراقبت، نوبت پزشک، قطره‌های روزانه و تکرار پرسش‌نامهٔ مادر را با اعلانِ گوشی یادآوری می‌کنیم. اعلان فقط وقتی ساخته می‌شود که برنامه باز (یا نصب‌شده در پس‌زمینه) باشد؛ برای وقتی بسته است، دکمهٔ «تقویم (.ics)» در صفحهٔ واکسن و بنر «یادآوری امروز» در خانه همان کار را می‌کنند.</p>
+        {perm === "unsupported"
+          ? <Callout tone="warn" title="این مرورگر اعلان را پشتیبانی نمی‌کند">در آیفون، اعلان فقط در برنامهٔ نصب‌شده می‌آید. در هر صورت بنر «یادآوری امروز» در خانه و خروجی تقویم همیشه کار می‌کنند.</Callout>
+          : perm === "denied"
+            ? <Callout tone="warn" title="اعلان مسدود شده است">از تنظیمات مرورگر یا گوشی، اجازهٔ اعلان برای گهواره را روشن کنید؛ بعد برگردید و «روشن» را بزنید.</Callout>
+            : null}
+        <div>
+          <span className="mb-1 block text-sm font-medium">اعلان یادآوری‌ها {perm === "granted" ? "— اجازه داده شده است" : ""}</span>
+          <Choice label="اعلان یادآوری‌ها" value={S.notifications ? "yes" : "no"} onChange={async (v) => {
+            const on = v === "yes";
+            upd({ notifications: on });
+            if (on && perm !== "granted") setPerm(await requestNotificationPermission());
+          }} items={[{ id: "yes", t: "روشن" }, { id: "no", t: "خاموش" }]} />
+        </div>
+        {perm === "granted" && S.notifications && <Btn variant="line" onClick={async () => { if (!(await showTestNotification())) toast("اعلان نشان داده نشد؛ تنظیمات گوشی را بررسی کنید"); }}><Bell size={18} />آزمایش اعلان</Btn>}
+      </section>
       <section className="mb-8"><h2 className="mb-1 text-lg font-black">داده‌های شما</h2><p className="mb-3 text-muted">همه‌چیز فقط در همین دستگاه نگه داشته می‌شود و جایی فرستاده نمی‌شود. با حذف برنامه یا پاک شدن دادهٔ مرورگر از بین می‌رود؛ هر هفته پشتیبان بگیرید.</p>
         {!S.lastBackup
           ? <div className="mb-3"><Callout tone="warn" title="هنوز پشتیبان نگرفته‌اید">اگر گوشی عوض شود یا دادهٔ مرورگر پاک شود، ثبت‌ها و خاطرات برنمی‌گردد. همین حالا یک نسخه بگیرید و جایی امن نگه دارید.</Callout></div>
           : diffDays(S.lastBackup, todayISO()) > 7
             ? <div className="mb-3"><Callout tone="warn" title={`${relDays(diffDays(todayISO(), S.lastBackup))} پشتیبان گرفتید`}>پشتیبان تازه بگیرید؛ این نسخه فقط تا {fmtDate(S.lastBackup)} را دارد.</Callout></div>
             : <p className="mb-3 text-[0.95rem] text-leaf"><b>آخرین پشتیبان: {fmtDate(S.lastBackup, "long")}</b></p>}
-        <div className="flex flex-wrap gap-2"><Btn onClick={save}><Download size={18} />گرفتن پشتیبان</Btn><Btn variant="line" onClick={() => file.current?.click()}><Upload size={18} />بازگرداندن</Btn><Btn variant="ghost" className="text-anar" onClick={() => setWipe("all")}><Trash2 size={18} />پاک کردن همه</Btn></div>
+        <div className="flex flex-wrap gap-2"><Btn onClick={save}><Download size={18} />گرفتن پشتیبان</Btn><Btn variant="line" onClick={() => file.current?.click()}><Upload size={18} />بازگرداندن</Btn><Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={() => { downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />خروجی CSV ثبت‌ها</Btn><Btn variant="ghost" className="text-anar" onClick={() => setWipe("all")}><Trash2 size={18} />پاک کردن همه</Btn></div>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ""; }} />
         {err && <p role="alert" className="mt-3 font-medium text-anar">{err}</p>}</section>
       {edit && <Sheet title={edit === "new" ? "نوزاد تازه" : `ویرایش ${edit.name}`} onClose={() => setEdit(null)}><BabyForm edit={edit === "new" ? undefined : edit} onDone={() => setEdit(null)} /></Sheet>}

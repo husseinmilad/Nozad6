@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Footprints, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Footprints, Pencil, Plus, Trash2 } from "lucide-react";
 import { dayBounds, lastDays, overlap, sumDay, useApp, type Log, type LogType } from "@/lib/store";
 import { addDays, fa, faNum, fmtDate, fmtDur, fmtTime, J_WEEKDAYS_SHORT, toJ, weekdayIndex } from "@/lib/jalali";
 import { describe, LOG_META, LogSheet, useTimers } from "@/components/logs";
+import { downloadCSV, logsToCSV } from "@/lib/export";
 import { Btn, Callout, DateField, Empty, PageHead, Tabs } from "@/components/ui";
 import { cn } from "@/utils/cn";
 
@@ -39,6 +40,7 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
     <div>
       <PageHead title="ثبت روزانه" lead="شیر، خواب، پوشک، دما و دارو؛ برای دیدن الگوها و پاسخ دقیق به پزشک.">
         {!find("tummy") && <Btn variant="line" onClick={() => start("tummy")}><Footprints size={18} />تایمر دمر</Btn>}
+        <Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={() => { downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />CSV</Btn>
         <Btn onClick={() => openLog()}><Plus size={18} />ثبت تازه</Btn>
       </PageHead>
 

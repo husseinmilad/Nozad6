@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { atTime } from "./jalali";
-import { sumDay, type Log } from "./store";
+import { readBackup, sanitizeState, sumDay, type Log } from "./store";
 
 const log = (p: Partial<Log>): Log => ({ id: Math.random().toString(36).slice(2), babyId: "b1", type: "note", at: 0, ...p });
 
@@ -33,5 +33,38 @@ describe("sumDay", () => {
   it("خوابِ عبوری از نیمه‌شب را به دو روز تقسیم می‌کند", () => {
     expect(sumDay(logs, "b1", day).sleepMs).toBe(150 * 60000);
     expect(sumDay(logs, "b1", "2026-03-09").sleepMs).toBe(60 * 60000);
+  });
+});
+
+describe("sanitizeState / readBackup", () => {
+  it("رکوردهای خراب را حذف و فیلدهای نامعتبر را پیش‌فرض می‌کند", () => {
+    const s = sanitizeState({
+      babies: [
+        { id: "b1", name: "سارا", sex: "پسر؟", birthDate: "2026-01-01", gestWeeks: "چهل", feeding: "??? " },
+        { name: "بی‌شناسه", birthDate: "2026-01-01" },
+        "خراب",
+      ],
+      logs: [{ id: "l1", babyId: "b1", type: "bottle", at: 5 }, { id: "l2", babyId: "b1" }],
+      growth: null,
+      timers: [{ kind: "breast", babyId: "b1", startedAt: 1 }, { kind: "run", babyId: "b1", startedAt: 1 }],
+      settings: { theme: "neon", fontScale: 99, notifications: true, lastBackup: "2026-01-02" },
+      activeId: "ghost",
+    });
+    expect(s.babies).toHaveLength(1);
+    expect(s.babies[0]).toMatchObject({ sex: "girl", gestWeeks: 39, feeding: "breast" });
+    expect(s.logs).toHaveLength(1);
+    expect(s.growth).toEqual([]);
+    expect(s.timers).toHaveLength(1);
+    expect(s.settings).toMatchObject({ theme: "auto", fontScale: 1, notifications: true, lastBackup: "2026-01-02" });
+    expect(s.activeId).toBe("b1");
+  });
+
+  it("فایل غیرِگهواره را رد می‌کند و فایل سالم را می‌خواند", async () => {
+    const bad = new File([JSON.stringify({ hello: 1 })], "x.json", { type: "application/json" });
+    await expect(readBackup(bad)).rejects.toThrow();
+    const good = new File([JSON.stringify({ babies: [{ id: "b1", name: "س", birthDate: "2026-01-01" }], logs: [], settings: { notifications: true } })], "g.json", { type: "application/json" });
+    const s = await readBackup(good);
+    expect(s.babies[0].name).toBe("س");
+    expect(s.settings.notifications).toBe(true);
   });
 });

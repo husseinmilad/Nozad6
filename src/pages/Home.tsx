@@ -7,6 +7,7 @@ import { Sky } from "@/components/Sky";
 import { InstallCard } from "@/components/Install";
 import { Btn, Callout, CheckRow } from "@/components/ui";
 import { useNow, useTimers } from "@/components/logs";
+import { dueReminders } from "@/lib/reminders";
 import { WEEKS } from "@/data/weeks";
 import { VISITS } from "@/data/schedule";
 import { DUAS, WISDOM } from "@/data/duas";
@@ -46,6 +47,8 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
     ...state.appts.filter((a) => a.babyId === baby.id && !a.done && a.date >= today).map((a) => ({ id: `appt:${a.id}`, t: a.title, d: a.date, until: undefined, page: "vaccines" as const, kind: "appt" })),
   ].filter((u) => u.d >= addDays(baby.birthDate, 0) && (u.until ?? u.d) >= addDays(today, -60)).sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, 5);
 
+  const reminders = dueReminders({ baby, today, now: new Date(now), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds }).filter((r) => r.urgency !== "soon").slice(0, 3);
+
   const doy = Math.floor(Date.parse(today) / 86400000);
   const wis = WISDOM[doy % WISDOM.length];
   const duaIds = ["sahifa25", "furqan74", "taawidh", "ibrahim40", "sahifa23", "imran38", "inshirah", "falaq", "saffat100"];
@@ -71,6 +74,22 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
       </Sky>
 
       {age.over && <Callout tone="good" title="شش ماه نخست کامل شد">واکسن شش‌ماهگی، شروع غذای کمکی و قطرهٔ آهن قدم‌های بعدی‌اند. شیر مادر تا دو سالگی ادامه دارد. ثبت‌ها و نمودارها همچنان کار می‌کنند.</Callout>}
+
+      {reminders.length > 0 && (
+        <Callout tone={reminders[0].urgency === "overdue" ? "warn" : "info"} title="یادآوری امروز">
+          <ul className="divide-y divide-line/60">
+            {reminders.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 py-2">
+                <button type="button" onClick={() => go(r.page)} className="min-w-0 flex-1 text-right">
+                  <b>{r.title}</b>
+                  <span className="block text-[0.92rem] opacity-90">{r.body}</span>
+                </button>
+                <span className={cn("shrink-0 rounded-full px-3 py-0.5 text-sm font-bold", r.urgency === "overdue" ? "bg-anar-soft text-anar" : "bg-saffron-soft text-saffron")}>{r.urgency === "overdue" ? "عقب‌افتاده" : "امروز"}</span>
+              </li>
+            ))}
+          </ul>
+        </Callout>
+      )}
 
       <InstallCard />
 
