@@ -77,7 +77,7 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
       {/* وضعیت اکنون */}
       <section aria-label="وضعیت اکنون" className="panel grid divide-y divide-line overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">
         <Now icon={baby.feeding === "formula" ? <Milk /> : <HandHeart />} tone="text-anar bg-anar-soft" title="شیر" value={nursing ? "در حال شیر خوردن" : lastFeed ? ago(lastFeed, now) : "هنوز ثبت نشده"}
-          sub={fa(`امروز ${s.feeds} نوبت`) + (s.ml ? fa(`، ${s.ml} سی‌سی`) : "") + (s.breastMs ? `، ${fmtDur(s.breastMs)}` : "")}>
+          sub={fa(`امروز ${s.feeds} نوبت`) + (s.ml ? fa(`، ${s.ml} سی‌سی شیشه`) : "") + (s.pumpMl ? fa(`، ${s.pumpMl} سی‌سی دوشیده`) : "") + (s.breastMs ? `، ${fmtDur(s.breastMs)}` : "")}>
           {baby.feeding !== "formula" && !nursing && <><Btn size="sm" variant="soft" onClick={() => start("breast", "right")}>شروع راست</Btn><Btn size="sm" variant="soft" onClick={() => start("breast", "left")}>شروع چپ</Btn></>}
           {nursing && <Btn size="sm" onClick={() => finish("breast")}><Square size={13} fill="currentColor" />پایان</Btn>}
           {baby.feeding !== "breast" && <Btn size="sm" variant="soft" onClick={() => openLog("bottle")}>شیشه</Btn>}

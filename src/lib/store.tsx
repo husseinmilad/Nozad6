@@ -55,7 +55,7 @@ export interface State {
   daily: Record<string, true>;
   favs: string[];
   timers: Timer[];
-  settings: { theme: "light" | "dark" | "auto"; fontScale: number; arabicScale: number };
+  settings: { theme: "light" | "dark" | "auto"; fontScale: number; arabicScale: number; /** تاریخ آخرین پشتیبانِ گرفته‌شده (ISO) */ lastBackup?: ISO };
 }
 
 export const EMPTY: State = {
@@ -250,16 +250,17 @@ export const dayBounds = (iso: ISO): [number, number] => {
 export const overlap = (l: Log, a: number, b: number): number =>
   l.end ? Math.max(0, Math.min(l.end, b) - Math.max(l.at, a)) : 0;
 
-export interface DaySum { feeds: number; breastMs: number; ml: number; sleepMs: number; wet: number; dirty: number; tummyMs: number }
+export interface DaySum { feeds: number; breastMs: number; ml: number; pumpMl: number; sleepMs: number; wet: number; dirty: number; tummyMs: number }
 export const sumDay = (logs: Log[], babyId: string, iso: ISO): DaySum => {
   const [a, b] = dayBounds(iso);
-  const s: DaySum = { feeds: 0, breastMs: 0, ml: 0, sleepMs: 0, wet: 0, dirty: 0, tummyMs: 0 };
+  const s: DaySum = { feeds: 0, breastMs: 0, ml: 0, pumpMl: 0, sleepMs: 0, wet: 0, dirty: 0, tummyMs: 0 };
   for (const l of logs) {
     if (l.babyId !== babyId) continue;
     if (l.type === "sleep") { s.sleepMs += overlap(l, a, b); continue; }
     if (l.at < a || l.at >= b) continue;
     if (l.type === "breast") { s.feeds++; s.breastMs += (l.left ?? 0) + (l.right ?? 0); }
     if (l.type === "bottle") { s.feeds++; s.ml += l.ml ?? 0; }
+    if (l.type === "pump") s.pumpMl += l.ml ?? 0;
     if (l.type === "diaper") { if (l.wet) s.wet++; if (l.dirty) s.dirty++; }
     if (l.type === "tummy" && l.end) s.tummyMs += l.end - l.at;
   }

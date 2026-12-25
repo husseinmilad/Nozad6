@@ -6,7 +6,7 @@ import { describe, LOG_META, LogSheet, useTimers } from "@/components/logs";
 import { Btn, Callout, DateField, Empty, PageHead, Tabs } from "@/components/ui";
 import { cn } from "@/utils/cn";
 
-type MetricId = "feeds" | "ml" | "sleep" | "wet" | "dirty";
+type MetricId = "feeds" | "breast" | "ml" | "pump" | "sleep" | "wet" | "dirty";
 export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
   const { state, set, baby, age, today, toast } = useApp();
   const { find, start } = useTimers();
@@ -24,7 +24,7 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
   const days = lastDays(today, span).filter((d) => d >= baby.birthDate);
   const val = (iso: string): number => {
     const x = sumDay(state.logs, baby.id, iso);
-    return { feeds: x.feeds, ml: x.ml, sleep: x.sleepMs / 3600000, wet: x.wet, dirty: x.dirty }[metric];
+    return { feeds: x.feeds, breast: Math.round(x.breastMs / 60000), ml: x.ml, pump: x.pumpMl, sleep: x.sleepMs / 3600000, wet: x.wet, dirty: x.dirty }[metric];
   };
   const vals = days.map(val);
   const max = Math.max(1, ...vals);
@@ -49,8 +49,8 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
         {day !== today && <Btn variant="ghost" size="sm" onClick={() => setDay(today)}>امروز</Btn>}
       </div>
 
-      <dl className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-4">
-        {[["نوبت شیر", fa(s.feeds)], ["شیشه", fa(`${s.ml} سی‌سی`)], ["خواب", fmtDur(s.sleepMs)], ["پوشک خیس / کثیف", fa(`${s.wet} / ${s.dirty}`)]].map(([k, v]) => (
+      <dl className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line sm:grid-cols-5">
+        {[["نوبت شیر", fa(s.feeds)], ["شیشه", fa(`${s.ml} سی‌سی`)], ["دوشیده", fa(`${s.pumpMl} سی‌سی`)], ["خواب", fmtDur(s.sleepMs)], ["پوشک خیس / کثیف", fa(`${s.wet} / ${s.dirty}`)]].map(([k, v]) => (
           <div key={k} className="bg-surface px-4 py-3"><dt className="text-sm text-muted">{k}</dt><dd className="text-lg font-black">{v}</dd></div>
         ))}
       </dl>
@@ -101,7 +101,7 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
           <h2 className="text-lg font-black">روند روزها</h2>
           <Tabs label="بازه" value={String(span) as "7" | "14"} onChange={(v) => setSpan(Number(v) as 7 | 14)} items={[{ id: "7", t: "۷ روز" }, { id: "14", t: "۱۴ روز" }]} />
         </div>
-        <Tabs<MetricId> label="شاخص" value={metric} onChange={setMetric} items={[{ id: "feeds", t: "نوبت شیر" }, { id: "ml", t: "سی‌سی شیشه" }, { id: "sleep", t: "ساعت خواب" }, { id: "wet", t: "پوشک خیس" }, { id: "dirty", t: "پوشک کثیف" }]} />
+        <Tabs<MetricId> label="شاخص" value={metric} onChange={setMetric} items={[{ id: "feeds", t: "نوبت شیر" }, { id: "breast", t: "دقیقه شیر مادر" }, { id: "ml", t: "سی‌سی شیشه" }, { id: "pump", t: "سی‌سی دوشیده" }, { id: "sleep", t: "ساعت خواب" }, { id: "wet", t: "پوشک خیس" }, { id: "dirty", t: "پوشک کثیف" }]} />
         <ol className="mt-5 flex h-48 items-stretch gap-1.5 sm:gap-3">
           {days.map((d, i) => (
             <li key={d} className="flex min-w-0 flex-1 flex-col items-center gap-1 text-center" aria-label={`${fmtDate(d, "short")}: ${faNum(vals[i])}`}>

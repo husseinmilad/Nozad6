@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, Plus, Stethoscope, Syringe, Trash2, HeartPulse } from "lucide-react";
+import { CalendarPlus, Check, Plus, Stethoscope, Syringe, Trash2, HeartPulse } from "lucide-react";
 import { uid, useApp } from "@/lib/store";
 import { addDays, diffDays, fa, fmtDate, relDays, todayISO, type ISO } from "@/lib/jalali";
 import { AFTER_VACCINE, VISITS } from "@/data/schedule";
@@ -7,6 +7,7 @@ import { WEEKS } from "@/data/weeks";
 import { DOMAINS, STAGES, type Domain } from "@/data/milestones";
 import { go } from "@/lib/nav";
 import { Bar, Btn, Calendar, Callout, CheckRow, DateField, Field, PageHead, Refs, Sheet, Tabs, TimeField } from "@/components/ui";
+import { downloadICS, type CalEvent } from "@/lib/calendar";
 import { cn } from "@/utils/cn";
 
 /* ───────── واکسن و پایش ───────── */
@@ -28,6 +29,17 @@ export function Vaccines({ param }: { param?: string }) {
   return (
     <div>
       <PageHead title="واکسن و پایش" lead={`برنامهٔ کشوری ایران، با تاریخ شمسی محاسبه‌شده از تولد ${baby.name}.`}>
+        <Btn variant="line" disabled={!VISITS.some((v) => !isChecked(`visit:${v.id}`)) && !appts.some((a) => !a.done)} onClick={() => {
+          const events: CalEvent[] = [
+            ...VISITS.filter((v) => !isChecked(`visit:${v.id}`)).map((v) => ({
+              uid: `visit-${baby.id}-${v.id}`, title: `${v.title} — ${baby.name}`, date: v.at(baby.birthDate),
+              description: v.items.map((x) => x.name).join("، ") + (v.until ? `؛ مهلت مطلوب تا ${fmtDate(v.until(baby.birthDate))}` : ""),
+            })),
+            ...appts.filter((a) => !a.done).map((a) => ({ uid: `appt-${a.id}`, title: a.title, date: a.date, time: a.time, location: a.place })),
+          ];
+          downloadICS("gahvareh-calendar.ics", events);
+          toast("فایل تقویم ساخته شد؛ در تقویم گوشی واردش کنید");
+        }}><CalendarPlus size={18} />تقویم (.ics)</Btn>
         <Btn onClick={() => setForm(true)}><Plus size={18} />نوبت پزشک</Btn>
       </PageHead>
       <div className="grid gap-8 lg:grid-cols-[1.45fr_1fr]">
