@@ -34,12 +34,22 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # رانرهای ubuntu-latest از پیش Android SDK و sdkmanager دارند؛ فقط بسته‌های SDK 37 را اضافه می‌کنیم
+      # رانر ممکن است sdkmanager را روی PATH نگذاشته باشد؛ در صورت نبودن، cmdline-tools دانلود می‌شود
       - name: نصب Android SDK 37
         run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "SDK_ROOT=$SDK_ROOT"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -fsSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
+            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          fi
+          export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" \
             || sdkmanager "platforms;android-37" "platform-tools"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "android.builder.sdkDownload=true" >> android/gradle.properties
 
       - name: نصب وابستگی‌ها و بیلد وب
