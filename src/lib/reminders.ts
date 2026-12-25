@@ -1,7 +1,37 @@
 import { VISITS } from "@/data/schedule";
-import { addDays, diffDays, fa, fmtDate, isoOf, type ISO } from "./jalali";
+import { addDays, addJMonths, diffDays, fa, fmtDate, isoOf, type ISO } from "./jalali";
 import type { PageId } from "./nav";
-import { ageInfo, type Appointment, type Baby, type Epds } from "./store";
+import { ageInfo, type Appointment, type Baby, type CustomReminder, type Epds } from "./store";
+
+/** نوبت‌های یک یادآورِ کاربر در بازهٔ [from, to] با توجه به تکرار و تاریخ پایان */
+export const occurrencesBetween = (r: CustomReminder, from: ISO, to: ISO): ISO[] => {
+  const out: ISO[] = [];
+  const ok = (d: ISO) => d >= from && d <= to && (!r.endDate || d <= r.endDate);
+  if (r.repeat === "none") {
+    if (ok(r.date)) out.push(r.date);
+    return out;
+  }
+  if (r.repeat === "daily") {
+    let d = r.date > from ? r.date : from;
+    for (let i = 0; i < 370 && d <= to; i++) { if (ok(d)) out.push(d); d = addDays(d, 1); }
+    return out;
+  }
+  if (r.repeat === "weekly") {
+    let d = r.date;
+    while (d < from) d = addDays(d, 7);
+    for (let i = 0; i < 60 && d <= to; i++) { if (ok(d)) out.push(d); d = addDays(d, 7); }
+    return out;
+  }
+  // monthly: همان روزِ شمسیِ هر ماه
+  for (let k = 0; k < 36; k++) {
+    const d = addJMonths(r.date, k);
+    if (d > to) break;
+    if (ok(d)) out.push(d);
+  }
+  return out;
+};
+
+const minsOf = (hhmm: string): number => { const [h, m] = hhmm.split(":").map(Number); return (h || 0) * 60 + (m || 0); };
 
 export type ReminderUrgency = "overdue" | "due" | "soon";
 export interface Reminder {
@@ -23,6 +53,10 @@ export interface ReminderInput {
   daily: Record<string, true>;
   appts: Appointment[];
   epds: Epds[];
+  /** یادآورهای ساختِ کاربر (دارو، قطره، واکسن، نوبت، مراقبت) با ساعت و تکرار */
+  custom?: CustomReminder[];
+  /** ساعتِ روزانهٔ یادآوری "HH:MM"؛ پیش‌فرض ۰۹:۰۰ */
+  reminderHour?: string;
 }
 
 const URGENCY_ORDER: Record<ReminderUrgency, number> = { overdue: 0, due: 1, soon: 2 };
@@ -31,7 +65,7 @@ const URGENCY_ORDER: Record<ReminderUrgency, number> = { overdue: 0, due: 1, soo
  * یادآوری‌های امروز، فردا و عقب‌افتادهٔ یک نوزاد؛ از همان داده‌هایی ساخته می‌شود
  * که صفحات واکسن و خانه نشان می‌دهند تا هیچ‌جا دو روایت از «موعد» نباشد.
  */
-export const dueReminders = ({ baby, today, now, checks, daily, appts, epds }: ReminderInput): Reminder[] => {
+export const dueReminders = ({ baby, today, now, checks, daily, appts, epds, custom = [], reminderHour = "09:00" }: ReminderInput): Reminder[] => {
   const out: Reminder[] = [];
   if (!baby.id) return out;
   const age = ageInfo(baby, today);
@@ -58,8 +92,31 @@ export const dueReminders = ({ baby, today, now, checks, daily, appts, epds }: R
     else if (a.date === tomorrow) out.push({ id: `appt:${a.id}:tomorrow`, urgency: "soon", title: a.title, body: `فردا: ${when}`, date: a.date, page: "vaccines" });
   }
 
-  // قطره‌های روزانه: از ساعت ۹ صبحِ همان روز، اگر هنوز تیک نخورده‌اند
-  if (isoOf(now) === today && now.getHours() >= 9) {
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const hourReached = isoOf(now) === today && nowMins >= minsOf(reminderHour);
+
+  // یادآورهای ساختِ کاربر: نوبتِ امروز/فردا (و عقب‌افتادهٔ یک‌باره‌ها) با ساعتِ خودشان
+  for (const r of custom) {
+    if (r.babyId !== baby.id) continue;
+    const done = (d: ISO) => r.doneDates.includes(d);
+    const at = r.time ?? reminderHour;
+    const timeText = r.time ? `، ساعت ${fa(r.time.replace(":", " و "))}` : "";
+    const tail = r.note ? ` — ${r.note}` : "";
+    if (occurrencesBetween(r, today, today).length && !done(today)) {
+      out.push({
+        id: `custom:${r.id}:${today}`, urgency: nowMins >= minsOf(at) ? "due" : "soon",
+        title: r.title, body: `${fmtDate(today, "long")}${timeText}${tail}`, date: today, page: "reminders",
+      });
+    } else if (occurrencesBetween(r, tomorrow, tomorrow).length && !done(tomorrow)) {
+      out.push({ id: `custom:${r.id}:${tomorrow}`, urgency: "soon", title: r.title, body: `فردا ${fmtDate(tomorrow, "long")}${timeText}${tail}`, date: tomorrow, page: "reminders" });
+    }
+    if (r.repeat === "none" && r.date < today && r.date >= addDays(today, -30) && !done(r.date)) {
+      out.push({ id: `custom:${r.id}:overdue`, urgency: "overdue", title: r.title, body: `موعدش ${fmtDate(r.date, "long")} بود و هنوز انجام‌شده نخورده است.${tail}`, date: r.date, page: "reminders" });
+    }
+  }
+
+  // قطره‌های روزانه: از ساعتِ تنظیم‌شده در همان روز، اگر هنوز تیک نخورده‌اند
+  if (hourReached) {
     if (age.days >= 3 && !daily[`${baby.id}|${today}|t-vit`]) {
       out.push({ id: `vit:${today}`, urgency: "due", title: "قطرهٔ آ+د یا مولتی‌ویتامین", body: "قطرهٔ امروز هنوز تیک نخورده است (۲۵ قطره، طبق برنامهٔ کشوری).", date: today, page: "home" });
     }

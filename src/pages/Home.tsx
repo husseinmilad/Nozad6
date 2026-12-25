@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, Droplets, HandHeart, Milk, Moon, Phone, Plus, Square } from "lucide-react";
+import { ArrowLeft, ChevronDown, Droplets, HandHeart, Milk, Moon, Phone, Plus, Square } from "lucide-react";
 import { useApp, sumDay, type LogType } from "@/lib/store";
 import { addDays, ago, diffDays, fa, fmtAge, fmtDate, fmtDur, relDays } from "@/lib/jalali";
 import { go } from "@/lib/nav";
@@ -47,7 +47,10 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
     ...state.appts.filter((a) => a.babyId === baby.id && !a.done && a.date >= today).map((a) => ({ id: `appt:${a.id}`, t: a.title, d: a.date, until: undefined, page: "vaccines" as const, kind: "appt" })),
   ].filter((u) => u.d >= addDays(baby.birthDate, 0) && (u.until ?? u.d) >= addDays(today, -60)).sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, 5);
 
-  const reminders = dueReminders({ baby, today, now: new Date(now), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds }).filter((r) => r.urgency !== "soon").slice(0, 3);
+  const reminders = dueReminders({ baby, today, now: new Date(now), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds, custom: state.customReminders, reminderHour: state.settings.reminderHour }).filter((r) => r.urgency !== "soon").slice(0, 3);
+  const [openTasks, setOpenTasks] = useState(true);
+  const [openUpcoming, setOpenUpcoming] = useState(true);
+  const [openDua, setOpenDua] = useState(true);
 
   // دسترسی سریع: همان هویتِ آیکون/رنگِ ثبت‌ها (LOG_META) در یک لمس، بدون باز کردنِ فهرست ثبت
   const quick = [
@@ -154,14 +157,22 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <section className="panel p-5">
-          <h2 className="text-lg font-black">کارهای امروز</h2>
-          <div className="mt-1 divide-y divide-line">
-            {tasks.map((t) => <CheckRow key={t.id} on={isDaily(t.id)} onToggle={() => toggleDaily(t.id)} title={t.t} sub={t.s} />)}
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-black">کارهای امروز</h2>
+            <CollapseBtn open={openTasks} onToggle={() => setOpenTasks(!openTasks)} label="کارهای امروز" />
           </div>
+          {openTasks && (
+            <div className="mt-1 divide-y divide-line">
+              {tasks.map((t) => <CheckRow key={t.id} on={isDaily(t.id)} onToggle={() => toggleDaily(t.id)} title={t.t} sub={t.s} />)}
+            </div>
+          )}
         </section>
         <section className="panel p-5">
-          <div className="flex items-center justify-between"><h2 className="text-lg font-black">پیش رو</h2><Btn size="sm" variant="ghost" onClick={() => go("vaccines", "new")}><Plus size={17} />نوبت پزشک</Btn></div>
-          <ul className="mt-1 divide-y divide-line">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-1 text-lg font-black">پیش رو<CollapseBtn open={openUpcoming} onToggle={() => setOpenUpcoming(!openUpcoming)} label="پیش رو" /></h2>
+            <Btn size="sm" variant="ghost" onClick={() => go("vaccines", "new")}><Plus size={17} />نوبت پزشک</Btn>
+          </div>
+          {openUpcoming && <ul className="mt-1 divide-y divide-line">
             {upcoming.length === 0 && <li className="py-4 text-muted">کاری باقی نمانده است.</li>}
             {upcoming.map((u) => {
               const n = diffDays(today, u.d);
@@ -178,16 +189,23 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
                 </li>
               );
             })}
-          </ul>
+          </ul>}
         </section>
       </div>
 
       {/* دعای روز */}
-      <section className="tazhib px-5 py-7 text-center sm:px-10">
-        <p className="text-sm font-bold text-saffron">دعای امروز: {dua.title}</p>
-        <p lang="ar" className="arabic mx-auto mt-2 max-w-3xl">{dua.lines[0].ar}</p>
-        <p className="mx-auto mt-2 max-w-2xl text-muted">{dua.lines[0].fa}</p>
-        <Btn variant="ghost" size="sm" className="mt-3 text-teal" onClick={() => go("duas", dua.id)}>خواندن کامل<ArrowLeft size={16} /></Btn>
+      <section className="tazhib px-5 py-5 text-center sm:px-10">
+        <div className="flex items-center justify-center gap-1">
+          <p className="text-sm font-bold text-saffron">دعای امروز: {dua.title}</p>
+          <CollapseBtn open={openDua} onToggle={() => setOpenDua(!openDua)} label="دعای امروز" />
+        </div>
+        {openDua && (
+          <>
+            <p lang="ar" className="arabic mx-auto mt-2 max-w-3xl">{dua.lines[0].ar}</p>
+            <p className="mx-auto mt-2 max-w-2xl text-muted">{dua.lines[0].fa}</p>
+            <Btn variant="ghost" size="sm" className="mt-3 text-teal" onClick={() => go("duas", dua.id)}>خواندن کامل<ArrowLeft size={16} /></Btn>
+          </>
+        )}
       </section>
       <blockquote className="mx-auto max-w-2xl text-center">
         {wis.ar && <p lang="ar" className="font-medium leading-[2.3]">{wis.ar}</p>}
@@ -202,6 +220,13 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
     </div>
   );
 }
+
+const CollapseBtn = ({ open, onToggle, label }: { open: boolean; onToggle: () => void; label: string }) => (
+  <button type="button" onClick={onToggle} aria-expanded={open} aria-label={open ? `جمع کردنِ ${label}` : `باز کردنِ ${label}`}
+    className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted hover:bg-sunken">
+    <ChevronDown size={20} className={cn("transition", open && "rotate-180")} />
+  </button>
+);
 
 function Now({ icon, tone, title, value, sub, children }: { icon: React.ReactNode; tone: string; title: string; value: string; sub: string; children: React.ReactNode }) {
   return (

@@ -28,7 +28,8 @@ export const describe = (l: Log): string => {
   }
   if (l.ml) parts.push(fa(`${l.ml} سی‌سی`));
   if (l.type === "bottle") parts.push(l.milk === "formula" ? "شیرخشک" : "شیر دوشیده");
-  if ((l.type === "sleep" || l.type === "tummy") && l.end) parts.push(fmtDur(l.end - l.at));
+  if (l.type === "med" && l.med) parts.push(l.med);
+  if ((l.type === "sleep" || l.type === "tummy" || l.type === "med") && l.end) parts.push(l.type === "med" ? `مدت مصرف ${fmtDur(l.end - l.at)}` : fmtDur(l.end - l.at));
   if (l.type === "diaper") parts.push([l.wet && "خیس", l.dirty && "کثیف"].filter(Boolean).join(" و ") || "خشک");
   if (l.color) parts.push(l.color);
   if (l.temp) parts.push(`${faNum(l.temp)} درجه`);
@@ -169,10 +170,12 @@ export const useTimers = () => {
   return {
     timers: mine,
     find: (k: Timer["kind"]) => mine.find((t) => t.kind === k),
-    start: (kind: Timer["kind"], side?: "left" | "right") => {
+    start: (kind: Timer["kind"], arg?: "left" | "right" | { medName?: string }) => {
       if (mine.some((t) => t.kind === kind)) return;
       const now = Date.now();
-      set((s) => ({ ...s, timers: [...s.timers, { kind, babyId: baby.id, startedAt: now, side, segStart: side ? now : undefined }] }));
+      const side = arg === "left" || arg === "right" ? arg : undefined;
+      const medName = arg && typeof arg === "object" ? arg.medName : undefined;
+      set((s) => ({ ...s, timers: [...s.timers, { kind, babyId: baby.id, startedAt: now, side, segStart: side ? now : undefined, medName }] }));
     },
     switchSide: () => update("breast", (t) => ({ ...flush(t, Date.now()), side: t.side === "left" ? "right" : "left", segStart: Date.now() })),
     pause: () => update("breast", (t) => (t.segStart ? { ...flush(t, Date.now()), segStart: undefined } : { ...t, segStart: Date.now() })),
@@ -184,6 +187,7 @@ export const useTimers = () => {
       const t = flush(t0, now);
       update(k, () => null);
       if (k === "breast") addLog({ type: "breast", at: t.startedAt, end: now, left: t.left, right: t.right });
+      else if (k === "med") addLog({ type: "med", at: t.startedAt, end: now, med: t.medName?.trim() || "دارو" });
       else addLog({ type: k, at: t.startedAt, end: now });
     },
   };
@@ -221,9 +225,9 @@ export function TimerBar() {
     }
     return (
       <>
-        {t.kind === "sleep" ? <Moon size={20} className="text-saffron-fill" aria-hidden /> : <Footprints size={20} className="text-saffron-fill" aria-hidden />}
+        {t.kind === "sleep" ? <Moon size={20} className="text-saffron-fill" aria-hidden /> : t.kind === "med" ? <Pill size={20} className="text-saffron-fill" aria-hidden /> : <Footprints size={20} className="text-saffron-fill" aria-hidden />}
         <b className="tabular-nums">{fmtClock(now - t.startedAt)}</b>
-        <span className="me-auto text-sm opacity-85">{t.kind === "sleep" ? "در خواب" : "دمر در بیداری"}، از ساعت {fa(hhmm(t.startedAt))}</span>
+        <span className="me-auto text-sm opacity-85">{t.kind === "sleep" ? "در خواب" : t.kind === "med" ? `دارو${t.medName ? `: ${t.medName}` : ""}` : "دمر در بیداری"}، از ساعت {fa(hhmm(t.startedAt))}</span>
       </>
     );
   };

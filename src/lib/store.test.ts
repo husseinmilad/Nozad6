@@ -68,3 +68,36 @@ describe("sanitizeState / readBackup", () => {
     expect(s.settings.notifications).toBe(true);
   });
 });
+
+describe("sanitizeState — یادآور هوشمند و پروندهٔ پزشکی", () => {
+  const raw = {
+    babies: [{ id: "b1", name: "سارا", sex: "girl", birthDate: "2026-01-01", gestWeeks: 39, feeding: "breast" }],
+    customReminders: [
+      { id: "r1", babyId: "b1", title: "قطرهٔ آهن", kind: "drop", date: "2026-01-02", time: "08:00", repeat: "daily", doneDates: ["2026-01-02"] },
+      { id: "r2", babyId: "b1", title: "خراب", kind: "zzz", date: "2026-01-02", repeat: "daily", doneDates: [] },
+      { id: "r3", babyId: "b1", title: "بدون ساعت", kind: "med", date: "2026-06-01", time: "9am", repeat: "wrong", doneDates: "x" },
+    ],
+    medical: [
+      { id: "m1", babyId: "b1", kind: "jaundice", date: "2026-01-04", title: "بیلی‌روبین", value: "12.4", unit: "mg/dL", result: "abnormal" },
+      { id: "m2", babyId: "b1", kind: "zzz", date: "2026-01-04", title: "خراب" },
+    ],
+    settings: { reminderHour: "25:99" },
+  };
+  it("رکورد معتبر را نگه می‌دارد، ساعت و تکرار خراب را پیش‌فرض می‌کند و نوع نامعتبر را به مراقبت برمی‌گرداند", () => {
+    const s = sanitizeState(raw);
+    expect(s.customReminders).toHaveLength(3);
+    expect(s.customReminders[0]).toMatchObject({ time: "08:00", repeat: "daily", doneDates: ["2026-01-02"] });
+    expect(s.customReminders[1].kind).toBe("care");
+    expect(s.customReminders[2].time).toBeUndefined();
+    expect(s.customReminders[2].repeat).toBe("none");
+    expect(s.customReminders[2].doneDates).toEqual([]);
+    expect(s.medical).toHaveLength(2);
+    expect(s.medical[0]).toMatchObject({ kind: "jaundice", value: "12.4", result: "abnormal" });
+    expect(s.medical[1].kind).toBe("note");
+    expect(s.settings.reminderHour).toBeUndefined();
+  });
+  it("عکس قدیمیِ خاطره به photos منتقل می‌شود", () => {
+    const s = sanitizeState({ ...raw, memories: [{ id: "x1", babyId: "b1", title: "تولد", date: "2026-01-01", photo: "data:image/jpeg;base64,AAA" }] });
+    expect((s.memories[0] as { photos?: string[] }).photos).toEqual(["data:image/jpeg;base64,AAA"]);
+  });
+});

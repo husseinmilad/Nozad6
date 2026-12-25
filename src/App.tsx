@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Calculator, CalendarDays, ChartLine, ChevronDown, HandHeart, HeartPulse, House, Leaf, Library, Menu, MoonStar, Music, NotebookPen, Plus, Printer, Route as RouteI, ScrollText, Search, Settings as Cog, Siren, Sun, Syringe, Tag, Upload, Blocks, type LucideIcon } from "lucide-react";
+import { AlarmClock, BookOpen, Calculator, CalendarDays, ChartLine, ChevronDown, HandHeart, HeartPulse, House, Leaf, Library, Menu, MoonStar, Music, NotebookPen, Plus, Printer, Route as RouteI, ScrollText, Search, Settings as Cog, Siren, Stethoscope, Sun, Syringe, Tag, Upload, Blocks, type LucideIcon } from "lucide-react";
 import { AppProvider, readBackup, useApp, type LogType } from "@/lib/store";
 import { fmtAge, fmtDate } from "@/lib/jalali";
 import { go, useRoute, type PageId } from "@/lib/nav";
@@ -21,9 +21,11 @@ import { Amals, Duas, Names } from "@/pages/Faith";
 import { Mother, Trad } from "@/pages/Wellness";
 import { Sounds, Tools } from "@/pages/Tools";
 import { Journal, Report, Settings, Sources } from "@/pages/Family";
+import { Reminders } from "@/pages/Reminders";
+import { Medical } from "@/pages/Medical";
 
 const NAV: { g: string; items: { id: PageId; t: string; I: LucideIcon }[] }[] = [
-  { g: "امروز", items: [{ id: "home", t: "خانه", I: House }, { id: "tracker", t: "ثبت روزانه", I: CalendarDays }, { id: "growth", t: "نمودار رشد", I: ChartLine }, { id: "vaccines", t: "واکسن و پایش", I: Syringe }] },
+  { g: "امروز", items: [{ id: "home", t: "خانه", I: House }, { id: "tracker", t: "ثبت روزانه", I: CalendarDays }, { id: "reminders", t: "یادآور هوشمند", I: AlarmClock }, { id: "growth", t: "نمودار رشد", I: ChartLine }, { id: "vaccines", t: "واکسن و پایش", I: Syringe }, { id: "medical", t: "پرونده پزشکی", I: Stethoscope }] },
   { g: "راهنما", items: [{ id: "danger", t: "علائم خطر", I: Siren }, { id: "guide", t: "۲۶ هفته", I: RouteI }, { id: "care", t: "دانشنامه", I: BookOpen }, { id: "milestones", t: "تکامل و بازی", I: Blocks }, { id: "mother", t: "سلامت مادر", I: HeartPulse }, { id: "trad", t: "طب ایرانی", I: Leaf }] },
   { g: "معنویت", items: [{ id: "duas", t: "دعا و قرآن", I: ScrollText }, { id: "amal", t: "آداب و اعمال", I: HandHeart }, { id: "names", t: "نام نیکو", I: Tag }] },
   { g: "ابزار", items: [{ id: "tools", t: "محاسبه‌گرها", I: Calculator }, { id: "sounds", t: "آرامش و لالایی", I: Music }, { id: "journal", t: "دفتر خاطرات", I: NotebookPen }, { id: "report", t: "گزارش پزشک", I: Printer }, { id: "sources", t: "منابع", I: Library }, { id: "settings", t: "تنظیمات", I: Cog }] },
@@ -122,20 +124,20 @@ function Shell() {
     let alive = true;
     const run = () => {
       if (!alive || document.visibilityState !== "visible") return;
-      const list = dueReminders({ baby, today, now: new Date(), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds });
+      const list = dueReminders({ baby, today, now: new Date(), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds, custom: state.customReminders, reminderHour: state.settings.reminderHour });
       void notifyDueReminders(list);
     };
     run();
     const id = window.setInterval(run, 60000);
     document.addEventListener("visibilitychange", run);
     return () => { alive = false; window.clearInterval(id); document.removeEventListener("visibilitychange", run); };
-  }, [ready, state.settings.notifications, state.babies.length, baby, state.checks, state.daily, state.appts, state.epds, today]);
+  }, [ready, state.settings.notifications, state.settings.reminderHour, state.babies.length, baby, state.checks, state.daily, state.appts, state.epds, state.customReminders, today]);
 
   if (!ready) return <Splash />;
   if (!state.babies.length) return <Welcome />;
 
   const body = {
-    home: <Home key={baby.id} openLog={openLog} />, tracker: <Tracker key={baby.id} openLog={openLog} />, growth: <Growth />, vaccines: <Vaccines param={param} key={`${baby.id}${param}`} />,
+    home: <Home key={baby.id} openLog={openLog} />, tracker: <Tracker key={baby.id} openLog={openLog} />, reminders: <Reminders key={baby.id} />, growth: <Growth />, vaccines: <Vaccines param={param} key={`${baby.id}${param}`} />, medical: <Medical key={baby.id} />,
     guide: <Guide param={param} />, milestones: <Milestones key={baby.id} />, care: <Care param={param} />, danger: <Danger param={param} key={param} />,
     duas: <Duas param={param} />, amal: <Amals />, names: <Names />, trad: <Trad param={param} key={param} />, mother: <Mother />,
     tools: <Tools key={baby.id} />, sounds: <Sounds />, journal: <Journal />, report: <Report />, settings: <Settings />, sources: <Sources />,
