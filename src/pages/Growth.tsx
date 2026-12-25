@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { uid, useApp, type Baby, type Growth as G } from "@/lib/store";
 import { diffDays, fa, faNum, fmtAge, fmtDate, todayISO } from "@/lib/jalali";
-import { CURVES, DAYS_PER_MONTH, METRICS, percentile, valueAtZ, zScore, type Metric } from "@/lib/who";
+import { CURVES, DAYS_PER_MONTH, METRICS, percentile, pointStats, valueAtZ, zScore, type Metric } from "@/lib/who";
 import { Btn, Callout, DateField, Empty, Field, NumInput, PageHead, Refs, Sheet, Tabs } from "@/components/ui";
 
 /** سن به ماه؛ برای نوزاد نارس، سن اصلاح‌شده */
 export const ageMonths = (b: Baby, date: string) => (diffDays(b.birthDate, date) - (b.gestWeeks < 37 ? (40 - b.gestWeeks) * 7 : 0)) / DAYS_PER_MONTH;
 
-export function GrowthChart({ metric, baby, rows, height = 420 }: { metric: Metric; baby: Baby; rows: G[]; height?: number }) {
+export function GrowthChart({ metric, baby, rows, height = 420, interactive = true }: { metric: Metric; baby: Baby; rows: G[]; height?: number; interactive?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(680);
+  const [selId, setSelId] = useState<string | undefined>(undefined);
   useEffect(() => {
     const o = new ResizeObserver(([e]) => setW(Math.max(280, e.contentRect.width)));
     if (box.current) o.observe(box.current);
@@ -27,7 +28,12 @@ export function GrowthChart({ metric, baby, rows, height = 420 }: { metric: Metr
   const area = `${line(-1.881)} ${line(1.881).replace(/^M/, "L").split(/(?=L)/).reverse().join(" ")} Z`;
   const ticks: number[] = [];
   for (let v = Math.ceil(lo / m.step) * m.step; v <= hi; v += m.step) ticks.push(v);
+  // نقطهٔ انتخاب‌شده: پیش‌فرض آخرین اندازه؛ با لمس/کلیک یا صفحه‌کلید عوض می‌شود
+  const selected = interactive ? (pts.find((p) => p.r.id === selId) ?? pts[pts.length - 1]) : undefined;
+  const selStats = selected ? pointStats(metric, baby.sex, selected.x, selected.v) : undefined;
+  const select = (id: string) => setSelId(id);
   return (
+    <>
     <div ref={box} dir="ltr">
       <svg width={W} height={height} role="img" aria-label={`نمودار ${m.title} نسبت به سن با صدک‌های سازمان جهانی بهداشت`} className="block">
         {ticks.map((v) => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="var(--line)" /><text x={L - 8} y={Y(v) + 4} textAnchor="end" fontSize="12.5" fill="var(--muted)">{fa(v)}</text></g>)}
@@ -40,10 +46,36 @@ export function GrowthChart({ metric, baby, rows, height = 420 }: { metric: Metr
             <text x={X(6) + 6} y={Y(valueAtZ(metric, baby.sex, 6, c.z)) + 4} fontSize="12" fill="var(--teal)">{c.label}</text>
           </g>
         ))}
-        {pts.length > 1 && <path d={pts.map((p, i) => `${i ? "L" : "M"}${X(p.x)} ${Y(p.v)}`).join(" ")} fill="none" stroke="var(--anar)" strokeWidth="2.6" strokeLinejoin="round" />}
-        {pts.map((p) => <circle key={p.r.id} cx={X(p.x)} cy={Y(p.v)} r="5.5" fill="var(--anar)" stroke="var(--surface)" strokeWidth="2"><title>{`${fmtDate(p.r.date)}: ${faNum(p.v, 2)} ${m.unit}`}</title></circle>)}
+        {pts.length > 1 && <path key={`${metric}-${baby.id}-${pts.length}`} pathLength={1000} strokeDasharray={1000} className="anim-grow" d={pts.map((p, i) => `${i ? "L" : "M"}${X(p.x)} ${Y(p.v)}`).join(" ")} fill="none" stroke="var(--anar)" strokeWidth="2.6" strokeLinejoin="round" />}
+        {pts.map((p) => {
+          const isSel = interactive && selected?.r.id === p.r.id;
+          const label = `${fmtDate(p.r.date)}، ${fmtAge(baby.birthDate, p.r.date)}، ${faNum(p.v, 2)} ${m.unit}`;
+          return (
+            <g key={p.r.id} role={interactive ? "button" : undefined} tabIndex={interactive ? 0 : undefined}
+              aria-label={interactive ? `نقطهٔ ${label}؛ برای جزئیات لمس کنید` : label} aria-pressed={interactive ? isSel : undefined}
+              className={interactive ? "cursor-pointer outline-none" : undefined}
+              onClick={interactive ? () => select(p.r.id) : undefined}
+              onKeyDown={interactive ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(p.r.id); } } : undefined}>
+              {interactive && <circle cx={X(p.x)} cy={Y(p.v)} r="16" fill="transparent" />}
+              <circle cx={X(p.x)} cy={Y(p.v)} r={isSel ? 8 : 5.5} fill="var(--anar)" stroke="var(--surface)" strokeWidth="2" className={isSel ? "anim-pop" : undefined}><title>{label}</title></circle>
+            </g>
+          );
+        })}
       </svg>
     </div>
+    {interactive && selected && selStats && (
+      <div role="status" aria-live="polite" className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line text-right sm:grid-cols-4">
+        {([
+          ["تاریخ", fmtDate(selected.r.date, "long")],
+          ["سن نوزاد", fmtAge(baby.birthDate, selected.r.date)],
+          [`${m.title}`, `${faNum(selected.v, 2)} ${m.unit}`],
+          ["صدک (WHO)", selStats.percentile < 1 ? "زیر ۱" : selStats.percentile > 99 ? "بالای ۹۹" : `حدود ${fa(Math.round(selStats.percentile))}`],
+        ] as const).map(([k, v]) => (
+          <div key={k} className="bg-surface px-4 py-3"><span className="block text-sm text-muted">{k}</span><b className="text-[1.02rem]">{v}</b></div>
+        ))}
+      </div>
+    )}
+    </>
   );
 }
 
@@ -88,6 +120,20 @@ export function Growth() {
       <PageHead title="نمودار رشد" lead="صدک‌های سازمان جهانی بهداشت؛ همان مبنای کارت رشد مرکز بهداشت.">
         <Btn onClick={() => setForm("new")}><Plus size={18} />اندازهٔ تازه</Btn>
       </PageHead>
+      {rows.length > 0 && (
+        <div role="group" aria-label="خلاصهٔ آخرین اندازه‌ها؛ برای دیدن نمودار هر شاخص لمس کنید" className="mb-4 grid grid-cols-3 gap-px overflow-hidden rounded-2xl border border-line bg-line">
+          {(Object.keys(METRICS) as Metric[]).map((k) => {
+            const last = [...rows].reverse().find((r) => r[k] !== undefined);
+            return (
+              <button key={k} type="button" onClick={() => setMetric(k)} aria-pressed={metric === k} className={`bg-surface px-3 py-3 text-right ${metric === k ? "ring-2 ring-inset ring-teal" : "hover:bg-sunken"}`}>
+                <span className="block text-sm text-muted">{METRICS[k].title} — آخرین</span>
+                <span className="block font-black">{last ? `${faNum(last[k]!, 2)} ${METRICS[k].unit}` : "ثبت نشده"}</span>
+                {last && <span className="block text-[0.82rem] text-muted">{fmtDate(last.date, "short")}</span>}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <Tabs<Metric> label="شاخص رشد" value={metric} onChange={setMetric} items={(Object.keys(METRICS) as Metric[]).map((k) => ({ id: k, t: METRICS[k].title }))} />
       <section className="panel mt-4 p-3 sm:p-5">
         <GrowthChart metric={metric} baby={baby} rows={rows} />

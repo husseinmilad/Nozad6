@@ -252,7 +252,7 @@ export function CheckRow({ on, onToggle, title, sub, right, keep }: { keep?: boo
   return (
     <div className="flex items-start gap-3 py-2.5">
       <button type="button" role="checkbox" aria-checked={on} onClick={onToggle} className="group flex min-w-0 flex-1 items-start gap-3 text-right">
-        <span className={cn("mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 transition", on ? "border-teal bg-teal text-on-solid" : "border-line bg-surface group-hover:border-teal")}>{on && <Check size={17} strokeWidth={3} />}</span>
+        <span className={cn("mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 transition", on ? "border-teal bg-teal text-on-solid" : "border-line bg-surface group-hover:border-teal")}>{on && <Check size={17} strokeWidth={3} className="anim-pop" />}</span>
         <span className="min-w-0">
           <span className={cn("block font-medium", on && !keep && "text-muted line-through decoration-1")}>{title}</span>
           {sub && <span className="block text-[0.9rem] text-muted">{sub}</span>}

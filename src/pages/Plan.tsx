@@ -6,7 +6,7 @@ import { AFTER_VACCINE, VISITS } from "@/data/schedule";
 import { WEEKS } from "@/data/weeks";
 import { DOMAINS, STAGES, type Domain } from "@/data/milestones";
 import { go } from "@/lib/nav";
-import { Bar, Btn, Calendar, Callout, CheckRow, DateField, Field, PageHead, Refs, Sheet, Tabs, TimeField } from "@/components/ui";
+import { Bar, Btn, Calendar, Callout, CheckRow, DateField, Field, Fold, PageHead, Refs, Sheet, Tabs, TimeField } from "@/components/ui";
 import { downloadICS, type CalEvent } from "@/lib/calendar";
 import { cn } from "@/utils/cn";
 
@@ -25,6 +25,11 @@ export function Vaccines({ param }: { param?: string }) {
     return m;
   }, [baby.birthDate, appts]);
   const onDay = [...VISITS.filter((v) => v.at(baby.birthDate) === calDay).map((v) => v.title), ...appts.filter((a) => a.date === calDay).map((a) => a.title + (a.time ? `، ساعت ${fa(a.time)}` : ""))];
+  // خلاصهٔ عملیاتیِ بالای صفحه: چندتا انجام شده، چندتا عقب است و نوبت بعدی کیست
+  const doneCount = VISITS.filter((v) => isChecked(`visit:${v.id}`)).length;
+  const lateVisits = VISITS.filter((v) => !isChecked(`visit:${v.id}`) && (v.until?.(baby.birthDate) ?? v.at(baby.birthDate)) < today);
+  const leftVisits = VISITS.filter((v) => !isChecked(`visit:${v.id}`));
+  const nextVisit = leftVisits.filter((v) => v.at(baby.birthDate) >= today).sort((a, b) => (a.at(baby.birthDate) < b.at(baby.birthDate) ? -1 : 1))[0] ?? lateVisits[0];
 
   return (
     <div>
@@ -42,6 +47,20 @@ export function Vaccines({ param }: { param?: string }) {
         }}><CalendarPlus size={18} />تقویم (.ics)</Btn>
         <Btn onClick={() => setForm(true)}><Plus size={18} />نوبت پزشک</Btn>
       </PageHead>
+      <section aria-label="خلاصهٔ واکسن و مراقبت" className="panel mb-6 grid grid-cols-2 gap-px overflow-hidden bg-line sm:grid-cols-4">
+        {([
+          ["انجام‌شده", fa(`${doneCount} از ${VISITS.length}`), "bg-surface"],
+          ["عقب‌افتاده", lateVisits.length ? fa(lateVisits.length) : "—", lateVisits.length ? "bg-anar-soft text-anar" : "bg-surface"],
+          ["باقی‌مانده", fa(leftVisits.length), "bg-surface"],
+          ["نوبت بعدی", nextVisit ? nextVisit.title : "همه انجام شده", nextVisit && (nextVisit.until?.(baby.birthDate) ?? nextVisit.at(baby.birthDate)) < today ? "bg-anar-soft text-anar" : "bg-surface"],
+        ] as const).map(([k, v, cls]) => (
+          <div key={k} className={`${cls} px-4 py-3`}>
+            <span className="block text-sm text-muted">{k}</span>
+            <b className="block truncate text-lg">{v}</b>
+            {k === "نوبت بعدی" && nextVisit && <span className="block text-sm text-muted">{fmtDate(nextVisit.at(baby.birthDate), "short")}، {relDays(diffDays(today, nextVisit.at(baby.birthDate)))}</span>}
+          </div>
+        ))}
+      </section>
       <div className="grid gap-8 lg:grid-cols-[1.45fr_1fr]">
         <ol className="relative">
           {VISITS.map((v, i) => {
@@ -54,7 +73,7 @@ export function Vaccines({ param }: { param?: string }) {
             return (
               <li key={v.id} className="relative flex gap-4 pb-7">
                 {i < VISITS.length - 1 && <i aria-hidden className={cn("absolute right-[22px] top-12 h-[calc(100%-3rem)] w-[3px] rounded", done ? "bg-teal" : "bg-line")} />}
-                <span className={cn("z-[1] grid h-12 w-12 shrink-0 place-items-center rounded-2xl", done ? "bg-teal text-on-solid" : late ? "bg-anar-soft text-anar" : due ? "bg-saffron-fill text-[#14243d]" : "bg-sunken text-muted")}>{done ? <Check strokeWidth={3} /> : <I size={22} />}</span>
+                <span className={cn("z-[1] grid h-12 w-12 shrink-0 place-items-center rounded-2xl", done ? "bg-teal text-on-solid" : late ? "bg-anar-soft text-anar" : due ? "bg-saffron-fill text-[#14243d]" : "bg-sunken text-muted")}>{done ? <Check strokeWidth={3} className="anim-pop" /> : <I size={22} />}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-baseline gap-x-3">
                     <h2 className="text-lg font-black">{v.title}</h2>
@@ -92,15 +111,14 @@ export function Vaccines({ param }: { param?: string }) {
               </div>
             </section>
           )}
-          <section>
-            <h2 className="mb-2 text-lg font-black">بعد از واکسن</h2>
+          <Fold title="بعد از واکسن" sub="چه واکنشی طبیعی است و چه زمانی باید مراجعه کرد">
             <p className="font-bold text-leaf">طبیعی است</p>
             <ul className="mb-3 list-disc pr-5 marker:text-leaf">{AFTER_VACCINE.normal.map((x) => <li key={x}>{x}</li>)}</ul>
             <p className="font-bold text-teal">چه کنیم</p>
             <ul className="mb-4 list-disc pr-5 marker:text-teal">{AFTER_VACCINE.care.map((x) => <li key={x}>{x}</li>)}</ul>
             <Callout tone="warn" title="پزشک یا اورژانس"><ul className="list-disc pr-4">{AFTER_VACCINE.doctor.map((x) => <li key={x}>{x}</li>)}</ul></Callout>
             <button type="button" onClick={() => go("tools")} className="mt-3 min-h-[40px] font-bold text-teal hover:underline">محاسبهٔ مقدار استامینوفن</button>
-          </section>
+          </Fold>
         </div>
       </div>
       <Refs ids={["moh-vac", "moh"]} />

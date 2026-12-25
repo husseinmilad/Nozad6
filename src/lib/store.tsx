@@ -331,7 +331,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {children}
       <div aria-live="polite" className="no-print pointer-events-none fixed inset-x-0 bottom-24 z-[70] flex justify-center px-4 lg:bottom-6">
         {note && (
-          <div className="anim-sheet pointer-events-auto flex items-center gap-4 rounded-2xl bg-ink px-5 py-3 text-bg shadow-xl">
+          <div className="anim-pop pointer-events-auto flex items-center gap-4 rounded-2xl bg-ink px-5 py-3 text-bg shadow-xl">
             <span>{note.msg}</span>
             {note.undo && (
               <button className="font-bold underline underline-offset-4" onClick={() => { note.undo?.(); setNote(null); }}>

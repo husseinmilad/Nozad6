@@ -179,10 +179,23 @@
   to { transform: none; opacity: 1; }
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* جهش کوتاهِ موفقیت: ثبت موفق، تیک واکسن/فعالیت، پیامِ ذخیره شد */
+@keyframes pop {
+  0% { transform: scale(0.55); opacity: 0.4; }
+  60% { transform: scale(1.18); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+/* کشیده‌شدنِ خطِ رشد هنگام نمایش نمودار (با pathLength=1000 روی مسیر) */
+@keyframes grow-line {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
 .anim-sway { animation: sway 5.5s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0%; }
 .anim-twinkle { animation: twinkle 4s ease-in-out infinite; }
 .anim-sheet { animation: sheet-in 0.22s ease-out; }
 .anim-fade { animation: fade-in 0.18s ease-out; }
+.anim-pop { animation: pop 0.38s cubic-bezier(0.2, 1.4, 0.4, 1); }
+.anim-grow { animation: grow-line 1.15s ease-out forwards; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
