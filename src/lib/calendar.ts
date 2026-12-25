@@ -1,4 +1,5 @@
 import type { ISO } from "./jalali";
+import { saveTextFile } from "./save";
 
 export interface CalEvent {
   /** شناسهٔ یکتا و پایدار؛ تکراری وارد نشدن رویدادها هنگام خروجی دوباره */
@@ -72,12 +73,7 @@ export const buildICS = (events: CalEvent[], now: Date = new Date()): string => 
   return lines.map(fold).join("\r\n") + "\r\n";
 };
 
-/** ساخت و بارگیری فایل .ics در مرورگر */
-export const downloadICS = (filename: string, events: CalEvent[]): void => {
-  const blob = new Blob([buildICS(events)], { type: "text/calendar;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+/** ساخت و ذخیرهٔ فایل .ics (دانلود در وب، برگهٔ اشتراک در APK) */
+export const downloadICS = async (filename: string, events: CalEvent[]): Promise<void> => {
+  await saveTextFile(filename, buildICS(events), "text/calendar;charset=utf-8");
 };

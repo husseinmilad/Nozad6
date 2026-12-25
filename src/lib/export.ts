@@ -1,4 +1,5 @@
 import { fmtDate, fmtTime, isoOf } from "./jalali";
+import { saveTextFile } from "./save";
 import type { Baby, Log, LogType } from "./store";
 
 const TYPE_LABEL: Record<LogType, string> = {
@@ -35,12 +36,7 @@ export const logsToCSV = (logs: Log[], baby: Baby): string => {
   return "\ufeff" + [head.map(esc).join(","), ...rows].join("\r\n") + "\r\n";
 };
 
-/** ساخت و بارگیری فایل CSV در مرورگر */
-export const downloadCSV = (filename: string, csv: string): void => {
-  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+/** ساخت و ذخیرهٔ فایل CSV (دانلود در وب، برگهٔ اشتراک در APK) */
+export const downloadCSV = async (filename: string, csv: string): Promise<void> => {
+  await saveTextFile(filename, csv, "text/csv;charset=utf-8");
 };

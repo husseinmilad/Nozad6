@@ -1,5 +1,7 @@
 import { diffDays, isoOf } from "./jalali";
 import type { Reminder } from "./reminders";
+import { isNative } from "./platform";
+import { nativeNotifyPermission, requestNativeNotifyPermission, showNativeTestNotification } from "./native-notify";
 
 /**
  * اعلان محلی مرورگر. توجه: گهواره سرور ندارد، پس اعلان فقط وقتی ساخته می‌شود
@@ -67,3 +69,17 @@ export const notifyDueReminders = async (list: Reminder[]): Promise<number> => {
 /** برای دکمهٔ «آزمایش اعلان» در تنظیمات */
 export const showTestNotification = (): Promise<boolean> =>
   showNotification("گهواره", "اعلان‌های یادآوری روشن‌اند. واکسن، نوبت پزشک و قطره‌ها را همین‌جا یادآوری می‌کنیم.", `${location.origin}${location.pathname}#/home`, "test");
+
+/* ───────── رابط یکدست وب/نیتیو برای صفحهٔ تنظیمات ───────── */
+
+/** وضعیت مجوز فعلی؛ در نیتیو از پلاگین، در وب از Notification API */
+export const currentNotifyPermission = async (): Promise<string> =>
+  isNative ? nativeNotifyPermission() : notificationPermission();
+
+/** درخواست مجوز؛ در نیتیو پنجرهٔ سیستم اندروید می‌آید */
+export const askNotifyPermission = async (): Promise<string> =>
+  isNative ? requestNativeNotifyPermission() : requestNotificationPermission();
+
+/** تست اعلان در هر دو پلتفرم */
+export const showAnyTestNotification = async (): Promise<boolean> =>
+  isNative ? showNativeTestNotification() : showTestNotification();
