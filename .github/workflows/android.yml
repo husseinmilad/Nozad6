@@ -34,26 +34,32 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # رانر ممکن است sdkmanager را روی PATH نگذاشته باشد؛ در صورت نبودن، تازه‌ترین cmdline-tools از مخزن رسمی گوگل دانلود می‌شود
+      # تازه‌ترین cmdline-tools همیشه نصب می‌شود (sdkmanager قدیمیِ رانر ممکن است مخزن جدید را نشناسد)
       - name: نصب Android SDK 37
         run: |
+          set +e
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          echo "SDK_ROOT=$SDK_ROOT"
-          if ! command -v sdkmanager >/dev/null 2>&1; then
-            mkdir -p "$SDK_ROOT/cmdline-tools"
-            LATEST_TOOLS=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | sort -u -t- -k3 -n | tail -1)
-            echo "cmdline-tools: $LATEST_TOOLS"
-            curl -fsSL -o /tmp/cmdtools.zip "https://dl.google.com/android/repository/$LATEST_TOOLS"
-            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
-            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          DIAG="SDK_ROOT=$SDK_ROOT"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          TOOLS_XML=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml); DIAG="$DIAG curlxml_rc=$?"
+          LATEST_TOOLS=$(printf '%s' "$TOOLS_XML" | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | sort -u -t- -k3 -n | tail -1)
+          DIAG="$DIAG latest=$LATEST_TOOLS"
+          if [ -n "$LATEST_TOOLS" ]; then
+            curl -fsSL -o /tmp/cmdtools.zip "https://dl.google.com/android/repository/$LATEST_TOOLS"; DIAG="$DIAG zip_rc=$?"
+            rm -rf "$SDK_ROOT/cmdline-tools/latest"
+            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"; DIAG="$DIAG unzip_rc=$?"
+            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest" 2>/dev/null
           fi
           export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
-          which sdkmanager || { echo "::error::sdkmanager یافت نشد؛ محتویات cmdline-tools: $(ls "$SDK_ROOT/cmdline-tools" 2>&1 | tr '\n' ' ')"; exit 1; }
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" \
-            || sdkmanager "platforms;android-37" "platform-tools"
+          hash -r
+          DIAG="$DIAG sdkmanager=$(command -v sdkmanager) ver=$(sdkmanager --version 2>&1 | head -1) java=$(java -version 2>&1 | head -1)"
+          { yes | sdkmanager --licenses >/dev/null 2>&1; } || true
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" >/tmp/sdk-install.log 2>&1; DIAG="$DIAG install1_rc=$?"
           if ! sdkmanager --list_installed 2>/dev/null | grep -q "platforms;android-37"; then
-            echo "::error::android-37 نصب نشد | sdkmanager=$(sdkmanager --version 2>&1 | head -1) | java=$(java -version 2>&1 | head -1) | build-tools;37 موجود: $(sdkmanager --list 2>&1 | grep -oE 'build-tools;37[^ |]*' | head -3 | tr '\n' ' ')"
+            sdkmanager "platforms;android-37" "platform-tools" >>/tmp/sdk-install.log 2>&1; DIAG="$DIAG install2_rc=$?"
+          fi
+          if ! sdkmanager --list_installed 2>/dev/null | grep -q "platforms;android-37"; then
+            echo "::error::android-37 نصب نشد | $DIAG | tail=$(tail -3 /tmp/sdk-install.log | tr '\n' ' ') | avail37=$(sdkmanager --list 2>&1 | grep -oE '(platforms|build-tools);37[^ |]*' | head -5 | tr '\n' ' ')"
             exit 1
           fi
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
