@@ -5,8 +5,8 @@ import { addDays, ago, diffDays, fa, fmtAge, fmtDate, fmtDur, relDays } from "@/
 import { go } from "@/lib/nav";
 import { Sky } from "@/components/Sky";
 import { InstallCard } from "@/components/Install";
-import { Btn, Callout, CheckRow } from "@/components/ui";
-import { useNow, useTimers } from "@/components/logs";
+import { Btn, Callout, CheckRow, Fold } from "@/components/ui";
+import { LOG_META, useNow, useTimers } from "@/components/logs";
 import { dueReminders } from "@/lib/reminders";
 import { WEEKS } from "@/data/weeks";
 import { VISITS } from "@/data/schedule";
@@ -48,6 +48,15 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
   ].filter((u) => u.d >= addDays(baby.birthDate, 0) && (u.until ?? u.d) >= addDays(today, -60)).sort((a, b) => (a.d < b.d ? -1 : 1)).slice(0, 5);
 
   const reminders = dueReminders({ baby, today, now: new Date(now), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds }).filter((r) => r.urgency !== "soon").slice(0, 3);
+
+  // دسترسی سریع: همان هویتِ آیکون/رنگِ ثبت‌ها (LOG_META) در یک لمس، بدون باز کردنِ فهرست ثبت
+  const quick = [
+    { type: (baby.feeding === "formula" ? "bottle" : "breast") as LogType, label: baby.feeding === "formula" ? "شیشه دادن" : "شیر دادن", active: !!nursing, onClick: () => (nursing ? finish("breast") : openLog(baby.feeding === "formula" ? "bottle" : "breast")) },
+    { type: "diaper" as LogType, label: "پوشک", active: false, onClick: () => openLog("diaper") },
+    { type: "sleep" as LogType, label: sleeping ? "بیدار شد" : "خوابید", active: !!sleeping, onClick: () => (sleeping ? finish("sleep") : start("sleep")) },
+    { type: "med" as LogType, label: "دارو", active: false, onClick: () => openLog("med") },
+    { type: "temp" as LogType, label: "دما", active: false, onClick: () => openLog("temp") },
+  ];
 
   const doy = Math.floor(Date.parse(today) / 86400000);
   const wis = WISDOM[doy % WISDOM.length];
@@ -95,19 +104,37 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
 
       {/* وضعیت اکنون */}
       <section aria-label="وضعیت اکنون" className="panel grid divide-y divide-line overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">
-        <Now icon={baby.feeding === "formula" ? <Milk /> : <HandHeart />} tone="text-anar bg-anar-soft" title="شیر" value={nursing ? "در حال شیر خوردن" : lastFeed ? ago(lastFeed, now) : "هنوز ثبت نشده"}
+        <Now icon={baby.feeding === "formula" ? <Milk /> : <HandHeart />} tone={baby.feeding === "formula" ? LOG_META.bottle.c : LOG_META.breast.c} title="شیر" value={nursing ? "در حال شیر خوردن" : lastFeed ? ago(lastFeed, now) : "هنوز ثبت نشده"}
           sub={fa(`امروز ${s.feeds} نوبت`) + (s.ml ? fa(`، ${s.ml} سی‌سی شیشه`) : "") + (s.pumpMl ? fa(`، ${s.pumpMl} سی‌سی دوشیده`) : "") + (s.breastMs ? `، ${fmtDur(s.breastMs)}` : "")}>
           {baby.feeding !== "formula" && !nursing && <><Btn size="sm" variant="soft" onClick={() => start("breast", "right")}>شروع راست</Btn><Btn size="sm" variant="soft" onClick={() => start("breast", "left")}>شروع چپ</Btn></>}
           {nursing && <Btn size="sm" onClick={() => finish("breast")}><Square size={13} fill="currentColor" />پایان</Btn>}
           {baby.feeding !== "breast" && <Btn size="sm" variant="soft" onClick={() => openLog("bottle")}>شیشه</Btn>}
         </Now>
-        <Now icon={<Moon />} tone="text-lapis bg-lapis-soft" title="خواب" value={sleeping ? `${fmtDur(now - sleeping.startedAt)} است خوابیده` : lastSleep ? `بیدار از ${ago(lastSleep, now)}` : "هنوز ثبت نشده"} sub={`امروز ${fmtDur(s.sleepMs + (sleeping ? now - sleeping.startedAt : 0))}`}>
+        <Now icon={<Moon />} tone={LOG_META.sleep.c} title="خواب" value={sleeping ? `${fmtDur(now - sleeping.startedAt)} است خوابیده` : lastSleep ? `بیدار از ${ago(lastSleep, now)}` : "هنوز ثبت نشده"} sub={`امروز ${fmtDur(s.sleepMs + (sleeping ? now - sleeping.startedAt : 0))}`}>
           {sleeping ? <Btn size="sm" onClick={() => finish("sleep")}>بیدار شد</Btn> : <Btn size="sm" variant="soft" onClick={() => start("sleep")}>خوابید</Btn>}
         </Now>
-        <Now icon={<Droplets />} tone="text-teal bg-teal-soft" title="پوشک" value={lastDiaper ? ago(lastDiaper, now) : "هنوز ثبت نشده"} sub={fa(`امروز ${s.wet} خیس، ${s.dirty} کثیف`)}>
+        <Now icon={<Droplets />} tone={LOG_META.diaper.c} title="پوشک" value={lastDiaper ? ago(lastDiaper, now) : "هنوز ثبت نشده"} sub={fa(`امروز ${s.wet} خیس، ${s.dirty} کثیف`)}>
           <Btn size="sm" variant="soft" onClick={() => addLog({ type: "diaper", at: Date.now(), wet: true })}>خیس</Btn>
           <Btn size="sm" variant="soft" onClick={() => addLog({ type: "diaper", at: Date.now(), wet: true, dirty: true, color: age.days < 3 ? "قیری (مکونیوم)" : "زرد" })}>کثیف</Btn>
         </Now>
+      </section>
+
+      {/* دسترسی سریع: پرتکرارترین ثبت‌ها در یک لمس، با هویت ثابتِ هر بخش */}
+      <section aria-label="دسترسی سریع" className="-mt-3">
+        <h2 className="mb-2 text-lg font-black">دسترسی سریع</h2>
+        <div className="grid grid-cols-5 gap-2">
+          {quick.map((q) => {
+            const meta = LOG_META[q.type];
+            const I = meta.I;
+            return (
+              <button key={q.type} type="button" onClick={q.onClick} aria-pressed={q.active || undefined}
+                className={cn("flex min-h-[68px] flex-col items-center justify-center gap-1.5 rounded-2xl px-1 text-center transition active:scale-95", meta.c, q.active && "anim-pop ring-2 ring-current ring-offset-2 ring-offset-bg")}>
+                <I size={24} aria-hidden />
+                <span className="text-[0.82rem] font-bold leading-tight">{q.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </section>
 
       {/* راهنمای هفتهٔ انتخاب‌شده */}
@@ -116,11 +143,13 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
           <h2 className="text-xl font-black">{fa(`هفتهٔ ${sel}`)}: {w.title}</h2>
           <button type="button" onClick={() => go("guide", String(sel))} className="inline-flex min-h-[40px] items-center gap-1.5 font-bold text-teal hover:underline">راهنمای همهٔ هفته‌ها<ArrowLeft size={17} /></button>
         </div>
-        <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-          {([["نوزاد", w.baby], ["مراقبت", w.care], ["بازی", w.play], ["مادر", w.mother]] as const).map(([k, v]) => (
-            <div key={k} className="border-r-[3px] border-saffron-fill pr-4"><dt className="font-bold text-saffron">{k}</dt><dd>{v}</dd></div>
-          ))}
-        </dl>
+        <Fold title="جزئیات این هفته" sub="نوزاد، مراقبت، بازی و مادر — برای خواندن لمس کنید" open={isNow}>
+          <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
+            {([["نوزاد", w.baby], ["مراقبت", w.care], ["بازی", w.play], ["مادر", w.mother]] as const).map(([k, v]) => (
+              <div key={k} className="border-r-[3px] border-saffron-fill pr-4"><dt className="font-bold text-saffron">{k}</dt><dd>{v}</dd></div>
+            ))}
+          </dl>
+        </Fold>
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">

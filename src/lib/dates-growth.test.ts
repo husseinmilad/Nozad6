@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays, addJMonths, diffDays, fmtAge, fromJ, jAge, toJ } from "./jalali";
 import { norm } from "./search";
-import { percentile, valueAtZ, zScore } from "./who";
+import { percentile, pointStats, valueAtZ, zScore } from "./who";
 
 describe("تاریخ شمسی", () => {
   it("رفت‌وبرگردان تاریخ درست است", () => {
@@ -27,6 +27,14 @@ describe("رشد WHO", () => {
     expect(zScore("weight", "girl", 3, v)).toBeCloseTo(0, 5);
     expect(percentile(0)).toBeCloseTo(50, 3);
     expect(percentile(1.881)).toBeGreaterThan(96);
+  });
+
+  it("pointStats برای نقطهٔ لمس‌شده صدک درست می‌دهد", () => {
+    const median = valueAtZ("length", "boy", 4, 0);
+    expect(pointStats("length", "boy", 4, median).percentile).toBeCloseTo(50, 3);
+    const heavy = valueAtZ("weight", "girl", 3, 1.881);
+    expect(pointStats("weight", "girl", 3, heavy).percentile).toBeGreaterThan(96);
+    expect(pointStats("weight", "girl", 3, heavy).z).toBeCloseTo(1.881, 3);
   });
 });
 

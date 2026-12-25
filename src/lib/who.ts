@@ -41,6 +41,12 @@ export const percentile = (z: number): number => {
   return (z > 0 ? 1 - p : p) * 100;
 };
 
+/** آمار یک نقطهٔ رشد برای نمایش تعاملی نمودار: z و صدکِ همان اندازه در همان سن */
+export const pointStats = (metric: Metric, sex: Sex, months: number, value: number): { z: number; percentile: number } => {
+  const z = zScore(metric, sex, months, value);
+  return { z, percentile: percentile(z) };
+};
+
 export const DAYS_PER_MONTH = 30.4375;
 export const CURVES = [
   { z: -1.881, label: "۳" },
