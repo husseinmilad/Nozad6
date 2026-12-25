@@ -4,6 +4,8 @@ import { AppProvider, readBackup, useApp, type LogType } from "@/lib/store";
 import { fmtAge, fmtDate } from "@/lib/jalali";
 import { go, useRoute, type PageId } from "@/lib/nav";
 import { search } from "@/lib/search";
+import { dueReminders } from "@/lib/reminders";
+import { notifyDueReminders } from "@/lib/notify";
 import { Btn, Callout, Sheet } from "@/components/ui";
 import { LogSheet, TimerBar } from "@/components/logs";
 import { BabyForm } from "@/components/BabyForm";
@@ -90,8 +92,20 @@ function Welcome() {
   );
 }
 
+function Splash() {
+  return (
+    <div role="status" className="grid min-h-dvh place-items-center px-6 text-center">
+      <div>
+        <Logo size={72} />
+        <p className="mt-4 text-xl font-black">گهواره</p>
+        <p className="mt-1 text-muted">در حال خواندن داده‌های شما…</p>
+      </div>
+    </div>
+  );
+}
+
 function Shell() {
-  const { state, set, baby, today, dark, saveError } = useApp();
+  const { ready, state, set, baby, today, dark, saveError } = useApp();
   const { page, param } = useRoute();
   const [log, setLog] = useState<{ type?: LogType } | null>(null);
   const [find, setFind] = useState(false);
@@ -100,6 +114,24 @@ function Shell() {
   const openLog = (type?: LogType) => setLog({ type });
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [page, param, state.babies.length > 0]);
   useEffect(() => { document.title = `${ALL.find((x) => x.id === page)?.t ?? "خانه"} | گهواره`; }, [page]);
+
+  // اعلان محلی: تا وقتی اپ باز است هر دقیقه و با برگشت به پیش‌زمینه، یادآوری‌های رسیده را نشان بده.
+  // (سروری در کار نیست؛ برای وقتی اپ بسته است، خروجی تقویم و بنر خانه پوشش می‌دهند.)
+  useEffect(() => {
+    if (!ready || !state.settings.notifications || !state.babies.length) return;
+    let alive = true;
+    const run = () => {
+      if (!alive || document.visibilityState !== "visible") return;
+      const list = dueReminders({ baby, today, now: new Date(), checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds });
+      void notifyDueReminders(list);
+    };
+    run();
+    const id = window.setInterval(run, 60000);
+    document.addEventListener("visibilitychange", run);
+    return () => { alive = false; window.clearInterval(id); document.removeEventListener("visibilitychange", run); };
+  }, [ready, state.settings.notifications, state.babies.length, baby, state.checks, state.daily, state.appts, state.epds, today]);
+
+  if (!ready) return <Splash />;
   if (!state.babies.length) return <Welcome />;
 
   const body = {

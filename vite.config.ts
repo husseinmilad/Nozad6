@@ -30,6 +30,8 @@ const swVersion = (): Plugin => {
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss(), viteSingleFile(), swVersion()],
+  server: { host: true, allowedHosts: [".e2b.app"] },
+  preview: { host: true, allowedHosts: [".e2b.app"] },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "src"),

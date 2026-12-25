@@ -19,6 +19,23 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+// کلیک روی اعلان یادآوری: پنجرهٔ بازِ گهواره را جلوی رو ببر و به همان صفحه برو
+self.addEventListener("notificationclick", (e) => {
+  const url = (e.notification.data && e.notification.data.url) || "./";
+  e.notification.close();
+  e.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
+      for (const c of cs) {
+        if ("focus" in c) {
+          if ("navigate" in c) c.navigate(url).catch(() => undefined);
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
+});
+
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
