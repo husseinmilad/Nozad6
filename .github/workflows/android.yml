@@ -1,0 +1,154 @@
+name: Android APK
+
+# ساخت APK اندروید (Capacitor). خروجی اشکال‌زدایی همیشه ساخته می‌شود (قابل نصب برای تست)؛
+# خروجی انتشار امضاشده فقط وقتی سکرت‌های کلید امضا ست باشند. روی تگ v*، فایل‌ها به‌عنوان Release گیتهاب منتشر می‌شوند.
+# راه‌اندازی سکرت‌ها و کلید امضا: docs/ANDROID.md
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # رانر ubuntu از پیش چند پلتفرم دارد؛ API 37 با نام android-37.x است (نه android-37).
+      # لینک نمادین android-37 -> android-37.0 می‌سازیم تا AGP پلتفرم را پیدا کند؛ نبودش، از مخزن گوگل دانلود می‌شود.
+      - name: آماده‌سازی Android SDK 37
+        run: |
+          set +e
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export SDK_ROOT
+          mkdir -p "$SDK_ROOT/platforms" "$SDK_ROOT/licenses"
+          printf '%s\n\n' "8933bad161af4178b1185d1a37fbf41ea5269c55" "d56f5187479451eabf01fb78af6dfcb131a6481e" "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf '%s\n\n' "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            for v in android-37.0 android-37.1 android-37.2; do
+              if [ -f "$SDK_ROOT/platforms/$v/android.jar" ]; then
+                ln -sfn "$v" "$SDK_ROOT/platforms/android-37"
+                echo "platforms/android-37 -> $v"
+                break
+              fi
+            done
+          fi
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            echo "نصب مستقیم پلتفرم و build-tools از مخزن رسمی گوگل:"
+            python3 - <<'PYEOF'
+          import io, os, urllib.request, xml.etree.ElementTree as ET, zipfile
+          sdk = os.environ["SDK_ROOT"]
+          xml = urllib.request.urlopen("https://dl.google.com/android/repository/repository2-3.xml").read()
+          root = ET.fromstring(xml)
+          def find_url(path):
+              for rp in root.iter():
+                  if rp.tag.endswith("remotePackage") and rp.get("path") == path:
+                      for arch in rp.iter():
+                          if arch.tag.endswith("archive"):
+                              host = arch.findtext(".//{*}host-os")
+                              url = arch.findtext(".//{*}url")
+                              if host in (None, "linux") and url:
+                                  return url
+              return None
+          def install(path, dest):
+              url = find_url(path)
+              print(path, "->", url, flush=True)
+              if not url:
+                  return False
+              data = urllib.request.urlopen("https://dl.google.com/android/repository/" + url).read()
+              z = zipfile.ZipFile(io.BytesIO(data))
+              names = z.namelist()
+              top = names[0].split("/")[0] if names and "/" in names[0] else ""
+              os.makedirs(dest, exist_ok=True)
+              for n in names:
+                  rel = n[len(top) + 1:] if top and n.startswith(top + "/") else n
+                  if not rel:
+                      continue
+                  target = os.path.join(dest, rel)
+                  if n.endswith("/"):
+                      os.makedirs(target, exist_ok=True)
+                  else:
+                      os.makedirs(os.path.dirname(target), exist_ok=True)
+                      with open(target, "wb") as f:
+                          f.write(z.read(n))
+              return True
+          ok1 = install("platforms;android-37.0", os.path.join(sdk, "platforms", "android-37"))
+          ok2 = install("build-tools;37.0.0", os.path.join(sdk, "build-tools", "37.0.0"))
+          print("platform37:", ok1, "build-tools37:", ok2, flush=True)
+          PYEOF
+          fi
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            echo "::error::android-37 یافت نشد | platforms=$(ls "$SDK_ROOT/platforms" 2>&1 | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "android.builder.sdkDownload=true" >> android/gradle.properties
+
+      - name: نصب وابستگی‌ها و بیلد وب
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+
+      - name: آماده‌سازی کلید امضا (در صورت وجود)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          cat > android/keystore.properties <<EOF
+          storeFile=app/release.keystore
+          storePassword=$ANDROID_STORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: ساخت APK اشکال‌زدایی (همیشه)
+        working-directory: android
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: ساخت نسخهٔ انتشار امضاشده (APK + AAB)
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: android
+        run: ./gradlew assembleRelease bundleRelease --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gahvareh-android
+          path: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: error
+
+      - name: انتشار در GitHub Release (فقط روی تگ)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            android/app/build/outputs/apk/debug/*.apk
+            android/app/build/outputs/apk/release/*.apk
+            android/app/build/outputs/bundle/release/*.aab

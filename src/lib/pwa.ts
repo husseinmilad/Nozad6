@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { isNative } from "./platform";
 
 interface InstallEvent extends Event {
   prompt: () => Promise<void>;
@@ -12,7 +13,8 @@ const isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.
 const standalone = window.matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 let deferred: InstallEvent | null = null;
-let mode: InstallMode = standalone ? "installed" : isIOS ? "ios" : "manual";
+// در اپ نیتیو (APK) دکمهٔ «نصب روی گوشی» بی‌معناست؛ مثل حالت نصب‌شده رفتار می‌شود
+let mode: InstallMode = standalone || isNative ? "installed" : isIOS ? "ios" : "manual";
 const subs = new Set<() => void>();
 const setMode = (m: InstallMode) => { mode = m; subs.forEach((f) => f()); };
 
@@ -35,6 +37,8 @@ export const promptInstall = async () => {
 };
 
 export const startPWA = () => {
+  // WebView اندروید Service Worker ندارد؛ در اپ نیتیو کل مسیر PWA خاموش است
+  if (isNative) return;
   if (standalone) void navigator.storage?.persist?.().catch(() => false);
   if (!import.meta.env.PROD || !("serviceWorker" in navigator)) return;
   window.addEventListener("load", () => {

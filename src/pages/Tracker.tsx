@@ -45,7 +45,7 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
       <PageHead title="ثبت روزانه" lead="شیر، خواب، پوشک، دما و دارو؛ برای دیدن الگوها و پاسخ دقیق به پزشک.">
         {!find("tummy") && <Btn variant="line" onClick={() => start("tummy")}><Footprints size={18} />تایمر دمر</Btn>}
         {!find("med") && <Btn variant="line" onClick={() => { setMedName(""); setMedTimer(true); }}><Pill size={18} />تایمر دارو</Btn>}
-        <Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={() => { downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />CSV</Btn>
+        <Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={async () => { await downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />CSV</Btn>
         <Btn onClick={() => openLog()}><Plus size={18} />ثبت تازه</Btn>
       </PageHead>
 
