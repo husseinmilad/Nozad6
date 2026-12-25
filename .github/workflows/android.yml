@@ -20,26 +20,26 @@ jobs:
     env:
       HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - uses: android-actions/setup-android@v3
-
+      # رانرهای ubuntu-latest از پیش Android SDK و sdkmanager دارند؛ فقط بسته‌های SDK 37 را اضافه می‌کنیم
       - name: نصب Android SDK 37
         run: |
           yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" \
+            || sdkmanager "platforms;android-37" "platform-tools"
           echo "android.builder.sdkDownload=true" >> android/gradle.properties
 
       - name: نصب وابستگی‌ها و بیلد وب
