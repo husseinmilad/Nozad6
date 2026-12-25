@@ -34,27 +34,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # تازه‌ترین cmdline-tools + نصب پلتفرم 37. اگر sdkmanager پکیج 37 را پیدا نکرد،
-      # زیپ‌ها مستقیم از XML رسمی مخزن گوگل دانلود و در جای درست باز می‌شوند.
-      - name: نصب Android SDK 37
+      # رانر ubuntu از پیش چند پلتفرم دارد؛ API 37 با نام android-37.x است (نه android-37).
+      # لینک نمادین android-37 -> android-37.0 می‌سازیم تا AGP پلتفرم را پیدا کند؛ نبودش، از مخزن گوگل دانلود می‌شود.
+      - name: آماده‌سازی Android SDK 37
         run: |
           set +e
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           export SDK_ROOT
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          LATEST_TOOLS=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | sort -u -t- -k3 -n | tail -1)
-          if [ -n "$LATEST_TOOLS" ]; then
-            curl -fsSL -o /tmp/cmdtools.zip "https://dl.google.com/android/repository/$LATEST_TOOLS"
-            rm -rf "$SDK_ROOT/cmdline-tools/latest"
-            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
-            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest" 2>/dev/null
-          fi
-          export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
-          hash -r
-          { yes | sdkmanager --licenses >/dev/null 2>&1; } || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" >/tmp/sdk-install.log 2>&1
+          mkdir -p "$SDK_ROOT/platforms" "$SDK_ROOT/licenses"
+          printf '%s\n\n' "8933bad161af4178b1185d1a37fbf41ea5269c55" "d56f5187479451eabf01fb78af6dfcb131a6481e" "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf '%s\n\n' "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_ROOT/licenses/android-sdk-preview-license"
           if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
-            echo "sdkmanager بستهٔ 37 را پیدا نکرد؛ نصب مستقیم از مخزن گوگل:"
+            for v in android-37.0 android-37.1 android-37.2; do
+              if [ -f "$SDK_ROOT/platforms/$v/android.jar" ]; then
+                ln -sfn "$v" "$SDK_ROOT/platforms/android-37"
+                echo "platforms/android-37 -> $v"
+                break
+              fi
+            done
+          fi
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            echo "نصب مستقیم پلتفرم و build-tools از مخزن رسمی گوگل:"
             python3 - <<'PYEOF'
           import io, os, urllib.request, xml.etree.ElementTree as ET, zipfile
           sdk = os.environ["SDK_ROOT"]
@@ -92,16 +92,13 @@ jobs:
                       with open(target, "wb") as f:
                           f.write(z.read(n))
               return True
-          ok1 = install("platforms;android-37", os.path.join(sdk, "platforms", "android-37"))
+          ok1 = install("platforms;android-37.0", os.path.join(sdk, "platforms", "android-37"))
           ok2 = install("build-tools;37.0.0", os.path.join(sdk, "build-tools", "37.0.0"))
           print("platform37:", ok1, "build-tools37:", ok2, flush=True)
           PYEOF
           fi
-          mkdir -p "$SDK_ROOT/licenses"
-          printf '%s\n\n' "8933bad161af4178b1185d1a37fbf41ea5269c55" "d56f5187479451eabf01fb78af6dfcb131a6481e" "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_ROOT/licenses/android-sdk-license"
-          printf '%s\n\n' "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_ROOT/licenses/android-sdk-preview-license"
           if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
-            echo "::error::android-37 نصب نشد | log_tail=$(tail -3 /tmp/sdk-install.log | tr '\n' ' ') | platforms=$(ls "$SDK_ROOT/platforms" 2>&1 | tr '\n' ' ') | build-tools=$(ls "$SDK_ROOT/build-tools" 2>&1 | tr '\n' ' ')"
+            echo "::error::android-37 یافت نشد | platforms=$(ls "$SDK_ROOT/platforms" 2>&1 | tr '\n' ' ')"
             exit 1
           fi
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
