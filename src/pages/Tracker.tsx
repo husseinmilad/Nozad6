@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, FileSpreadsheet, Footprints, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileSpreadsheet, Footprints, Minus, Pencil, Pill, Plus, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import { dayBounds, lastDays, overlap, sumDay, useApp, type Log, type LogType } from "@/lib/store";
 import { addDays, fa, faNum, fmtDate, fmtDur, fmtTime, J_WEEKDAYS_SHORT, toJ, weekdayIndex } from "@/lib/jalali";
 import { describe, LOG_META, LogSheet, useTimers } from "@/components/logs";
 import { downloadCSV, logsToCSV } from "@/lib/export";
-import { Btn, Callout, DateField, Empty, PageHead, Tabs } from "@/components/ui";
+import { insightsFor } from "@/lib/insights";
+import { Btn, Callout, DateField, Empty, Field, PageHead, Sheet, Tabs } from "@/components/ui";
 import { cn } from "@/utils/cn";
 
 type MetricId = "feeds" | "breast" | "ml" | "pump" | "sleep" | "wet" | "dirty";
@@ -14,7 +15,10 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
   const [day, setDay] = useState(today);
   const [edit, setEdit] = useState<Log | null>(null);
   const [metric, setMetric] = useState<MetricId>("feeds");
-  const [span, setSpan] = useState<7 | 14>(7);
+  const [span, setSpan] = useState<7 | 14 | 30>(7);
+  const [medTimer, setMedTimer] = useState(false);
+  const [medName, setMedName] = useState("");
+  const insights = insightsFor(state.logs, baby, today);
 
   const [a, b] = dayBounds(day);
   const logs = useMemo(
@@ -40,6 +44,7 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
     <div>
       <PageHead title="ثبت روزانه" lead="شیر، خواب، پوشک، دما و دارو؛ برای دیدن الگوها و پاسخ دقیق به پزشک.">
         {!find("tummy") && <Btn variant="line" onClick={() => start("tummy")}><Footprints size={18} />تایمر دمر</Btn>}
+        {!find("med") && <Btn variant="line" onClick={() => { setMedName(""); setMedTimer(true); }}><Pill size={18} />تایمر دارو</Btn>}
         <Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={() => { downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />CSV</Btn>
         <Btn onClick={() => openLog()}><Plus size={18} />ثبت تازه</Btn>
       </PageHead>
@@ -98,10 +103,29 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
         )}
       </section>
 
+      <section className="panel mb-6 p-5" aria-label="تحلیل روند تغذیه و خواب">
+        <h2 className="text-lg font-black">تحلیل روند تغذیه و خواب</h2>
+        <p className="mb-3 text-sm text-muted">مقایسهٔ میانگینِ ۷ روزِ اخیر با ۷ روزِ پیش از آن؛ فقط توصیفِ ثبت‌های خودتان است و تشخیص پزشکی نیست.</p>
+        {insights.length === 0 ? (
+          <p className="text-muted">هنوز برای مقایسهٔ دو هفته دادهٔ کافی نیست (در هر هفته دست‌کم ۳ روز ثبت لازم است). چند روز پیاپی ثبت کنید تا الگو دیده شود.</p>
+        ) : (
+          <ul className="space-y-3">
+            {insights.map((ins) => (
+              <li key={ins.id} className={cn("flex items-start gap-3 rounded-2xl px-4 py-3", ins.tone === "warn" ? "bg-anar-soft" : "bg-sunken")}>
+                <span className={cn("mt-0.5 shrink-0", ins.tone === "warn" ? "text-anar" : "text-teal")}>
+                  {ins.kind === "gap" ? <Minus size={19} /> : ins.body.includes("بیشتر") ? <TrendingUp size={19} /> : <TrendingDown size={19} />}
+                </span>
+                <span><b>{ins.title}</b><span className="block text-[0.95rem]">{ins.body}</span></span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <section className="panel p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-black">روند روزها</h2>
-          <Tabs label="بازه" value={String(span) as "7" | "14"} onChange={(v) => setSpan(Number(v) as 7 | 14)} items={[{ id: "7", t: "۷ روز" }, { id: "14", t: "۱۴ روز" }]} />
+          <Tabs label="بازه" value={String(span) as "7" | "14" | "30"} onChange={(v) => setSpan(Number(v) as 7 | 14 | 30)} items={[{ id: "7", t: "۷ روز" }, { id: "14", t: "۱۴ روز" }, { id: "30", t: "۳۰ روز" }]} />
         </div>
         <Tabs<MetricId> label="شاخص" value={metric} onChange={setMetric} items={[{ id: "feeds", t: "نوبت شیر" }, { id: "breast", t: "دقیقه شیر مادر" }, { id: "ml", t: "سی‌سی شیشه" }, { id: "pump", t: "سی‌سی دوشیده" }, { id: "sleep", t: "ساعت خواب" }, { id: "wet", t: "پوشک خیس" }, { id: "dirty", t: "پوشک کثیف" }]} />
         <ol className="mt-5 flex h-48 items-stretch gap-1.5 sm:gap-3">
@@ -116,6 +140,15 @@ export function Tracker({ openLog }: { openLog: (t?: LogType) => void }) {
         <p className="mt-3 text-sm text-muted">بازهٔ معمول: ۸ تا ۱۲ نوبت شیر در ماه اول، ۶ پوشک خیس یا بیشتر از روز پنجم، ۱۴ تا ۱۷ ساعت خواب تا سه‌ماهگی.</p>
       </section>
       {edit && <LogSheet edit={edit} onClose={() => setEdit(null)} />}
+      {medTimer && (
+        <Sheet title="تایمر دارو" onClose={() => setMedTimer(false)}>
+          <div className="space-y-4">
+            <p className="text-muted">تایمر که شروع شود، با «پایان و ثبت» مدتِ مصرفِ دارو خودکار در گزارشِ روزانه ثبت می‌شود.</p>
+            <Field label="نام دارو و مقدار (اختیاری)"><input className="field" value={medName} onChange={(e) => setMedName(e.target.value)} placeholder="مثلاً استامینوفن ۰٫۶ سی‌سی" autoFocus /></Field>
+            <Btn className="w-full" onClick={() => { start("med", { medName: medName.trim() || undefined }); setMedTimer(false); toast("تایمر دارو شروع شد"); }}><Pill size={18} />شروع تایمر</Btn>
+          </div>
+        </Sheet>
+      )}
     </div>
   );
 }

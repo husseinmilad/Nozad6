@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { Bell, Download, FileSpreadsheet, ImagePlus, Pencil, Plus, Printer, Trash2, Upload, UserPlus } from "lucide-react";
 import { EMPTY, lastDays, readBackup, sumDay, uid, useApp, type Baby, type Memory, type State } from "@/lib/store";
-import { diffDays, fa, faNum, fmtAge, fmtDate, fmtTime, isoOf, relDays, todayISO } from "@/lib/jalali";
+import { diffDays, fa, faNum, fmtAge, fmtDate, fmtTime, isoOf, jAge, relDays, todayISO } from "@/lib/jalali";
+import { insightsFor } from "@/lib/insights";
 import { VISITS } from "@/data/schedule";
 import { STAGES } from "@/data/milestones";
 import { SOURCES } from "@/data/sources";
@@ -35,17 +36,62 @@ const shrink = (f: File): Promise<string> =>
 export function Journal() {
   const { state, set, baby, toast } = useApp();
   const [form, setForm] = useState<Partial<Memory> | null>(null);
+  const [view, setView] = useState<"list" | "album">("list");
+  const [zoom, setZoom] = useState<{ src: string; title: string; sub: string; text?: string } | null>(null);
   const list = state.memories.filter((m) => m.babyId === baby.id).sort((a, b) => (a.date < b.date ? 1 : -1));
   const left = FIRSTS.filter((f) => !list.some((m) => m.title === f));
+  const photosOf = (m: Memory): string[] => (m.photos?.length ? m.photos : m.photo ? [m.photo] : []);
+  // آلبومِ ماهانه بر اساس سنِ نوزاد؛ از قدیم به جدید تا مقایسهٔ رشدِ تصویری راحت باشد
+  const album = [...list].reverse().reduce<{ month: number; items: { m: Memory; src: string }[] }[]>((acc, m) => {
+    const month = Math.max(0, jAge(baby.birthDate, m.date).months);
+    const g = acc.find((x) => x.month === month) ?? { month, items: [] };
+    if (!acc.includes(g)) acc.push(g);
+    for (const src of photosOf(m)) g.items.push({ m, src });
+    return acc;
+  }, []).filter((g) => g.items.length).sort((a, b) => a.month - b.month);
   return (
     <div>
       <PageHead title="دفتر خاطرات" lead={`اولین‌ها و روزهای ${baby.name}، با تاریخ شمسی و سن دقیق.`}><Btn onClick={() => setForm({})}><Plus size={18} />خاطرهٔ تازه</Btn></PageHead>
+      {list.length > 0 && <div className="mb-5"><Tabs<"list" | "album"> label="نمای دفتر خاطرات" value={view} onChange={setView} items={[{ id: "list", t: "فهرست خاطرات" }, { id: "album", t: "آلبوم ماهانه" }]} /></div>}
       {left.length > 0 && <div className="mb-6 flex flex-wrap gap-2">{left.map((f) => <Btn key={f} size="sm" variant="line" onClick={() => setForm({ title: f })}><Plus size={15} />{f}</Btn>)}</div>}
-      {list.length === 0 ? <Empty title="اولین خاطره را بنویسید">یکی از «اولین‌ها» را لمس کنید یا چیزی آزاد بنویسید.</Empty> : (
+      {list.length === 0 ? <Empty title="اولین خاطره را بنویسید">یکی از «اولین‌ها» را لمس کنید یا چیزی آزاد بنویسید.</Empty> : view === "album" ? (
+        album.length === 0 ? <Empty title="هنوز عکسی نیست">در خاطرات عکس بگذارید تا آلبومِ ماهانه ساخته شود؛ عکس‌های هر ماهِ سن، کنار هم چیده می‌شوند تا رشد را مقایسه کنید.</Empty> : (
+          <div className="space-y-8">
+            {album.map((g) => (
+              <section key={g.month}>
+                <h2 className="mb-3 text-xl font-black">ماه {fa(g.month + 1)} <span className="text-base font-medium text-muted">({fa(g.items.length)} عکس)</span></h2>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {g.items.map(({ m, src }, i) => (
+                    <button key={`${m.id}-${i}`} type="button" onClick={() => setZoom({ src, title: m.title, sub: `${fmtDate(m.date, "long")}، ${fmtAge(baby.birthDate, m.date)}`, text: m.text })} className="overflow-hidden rounded-2xl text-right hover:ring-2 hover:ring-teal">
+                      <img src={src} alt={`${m.title} — ماه ${fa(g.month + 1)}`} className="aspect-square w-full object-cover" />
+                      <span className="block bg-surface px-3 py-2"><b className="block truncate">{m.title}</b><span className="block text-sm text-muted">{fmtDate(m.date, "short")}</span></span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+        )
+      ) : (
         <ol className="columns-1 gap-5 sm:columns-2 lg:columns-3">
           {list.map((m) => (
             <li key={m.id} className="panel mb-5 break-inside-avoid overflow-hidden">
-              {m.photo && <img src={m.photo} alt={m.title} className="w-full" />}
+              {photosOf(m).length > 0 && (
+                <div>
+                  <button type="button" onClick={() => setZoom({ src: photosOf(m)[0], title: m.title, sub: `${fmtDate(m.date, "long")}، ${fmtAge(baby.birthDate, m.date)}`, text: m.text })} className="block w-full" aria-label={`بزرگ‌نمایی عکس ${m.title}`}>
+                    <img src={photosOf(m)[0]} alt={m.title} className="w-full" />
+                  </button>
+                  {photosOf(m).length > 1 && (
+                    <div className="grid grid-cols-4 gap-1 bg-surface p-1">
+                      {photosOf(m).slice(1).map((src, i) => (
+                        <button key={i} type="button" onClick={() => setZoom({ src, title: m.title, sub: `${fmtDate(m.date, "long")}، ${fmtAge(baby.birthDate, m.date)}`, text: m.text })} aria-label={`بزرگ‌نمایی عکس ${i + 2} از ${m.title}`}>
+                          <img src={src} alt="" className="aspect-square w-full rounded-lg object-cover" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="p-4">
                 <h2 className="text-lg font-black">{m.title}</h2>
                 <p className="text-sm text-muted">{fmtDate(m.date)}، {fmtAge(baby.birthDate, m.date)}</p>
@@ -57,6 +103,13 @@ export function Journal() {
         </ol>
       )}
       {form && <MemoryForm init={form} onClose={() => setForm(null)} />}
+      {zoom && (
+        <Sheet title={zoom.title} onClose={() => setZoom(null)}>
+          <img src={zoom.src} alt={zoom.title} className="max-h-[65vh] w-full rounded-2xl object-contain" />
+          <p className="mt-3 text-sm text-muted">{zoom.sub}</p>
+          {zoom.text && <p className="mt-1 whitespace-pre-line">{zoom.text}</p>}
+        </Sheet>
+      )}
     </div>
   );
 }
@@ -65,14 +118,14 @@ function MemoryForm({ init, onClose }: { init: Partial<Memory>; onClose: () => v
   const [title, setTitle] = useState(init.title ?? "");
   const [text, setText] = useState(init.text ?? "");
   const [date, setDate] = useState(init.date ?? todayISO());
-  const [photo, setPhoto] = useState(init.photo);
+  const [photos, setPhotos] = useState<string[]>(init.photos?.length ? init.photos : init.photo ? [init.photo] : []);
   const [err, setErr] = useState("");
   return (
     <Sheet title={init.id ? "ویرایش خاطره" : "خاطرهٔ تازه"} onClose={onClose}>
       <form className="space-y-4" onSubmit={(e) => {
         e.preventDefault();
         if (!title.trim()) return setErr("برای خاطره عنوان بنویسید.");
-        const m: Memory = { id: init.id ?? uid(), babyId: baby.id, title: title.trim(), text: text.trim() || undefined, date, photo };
+        const m: Memory = { id: init.id ?? uid(), babyId: baby.id, title: title.trim(), text: text.trim() || undefined, date, photos };
         set((s) => ({ ...s, memories: [...s.memories.filter((x) => x.id !== m.id), m] }));
         toast("خاطره ذخیره شد");
         onClose();
@@ -80,8 +133,18 @@ function MemoryForm({ init, onClose }: { init: Partial<Memory>; onClose: () => v
         <Field label="عنوان"><input className="field" value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <Field label="تاریخ"><DateField value={date} onChange={setDate} min={baby.birthDate} max={todayISO()} /></Field>
         <Field label="متن"><textarea rows={4} className="field" value={text} onChange={(e) => setText(e.target.value)} /></Field>
-        {photo && <div><img src={photo} alt="پیش‌نمایش عکس" className="max-h-52 rounded-2xl" /><Btn size="sm" variant="ghost" className="mt-1 text-anar" onClick={() => setPhoto(undefined)}>برداشتن عکس</Btn></div>}
-        <label className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-dashed border-muted px-5 font-bold focus-within:outline focus-within:outline-2 focus-within:outline-teal"><ImagePlus size={18} />{photo ? "عوض کردن عکس" : "افزودن عکس"}<input type="file" accept="image/*" className="sr-only" onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; try { setPhoto(await shrink(f)); setErr(""); } catch { setErr("این عکس باز نشد. یک فایل JPG یا PNG انتخاب کنید."); } }} /></label>
+        {photos.length > 0 && (
+          <div className="grid grid-cols-3 gap-2">
+            {photos.map((src, i) => (
+              <div key={i} className="group relative overflow-hidden rounded-xl">
+                <img src={src} alt={`عکس ${fa(i + 1)}`} className="aspect-square w-full object-cover" />
+                <button type="button" aria-label={`حذف عکس ${fa(i + 1)}`} onClick={() => setPhotos(photos.filter((_, x) => x !== i))} className="absolute left-1 top-1 grid h-8 w-8 place-items-center rounded-lg bg-black/55 text-white hover:bg-black/75"><Trash2 size={15} /></button>
+              </div>
+            ))}
+          </div>
+        )}
+        <label className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 rounded-xl border-[1.5px] border-dashed border-muted px-5 font-bold focus-within:outline focus-within:outline-2 focus-within:outline-teal"><ImagePlus size={18} />{photos.length ? "افزودن عکس دیگر" : "افزودن عکس"}<input type="file" accept="image/*" multiple className="sr-only" onChange={async (e) => { const files = [...(e.target.files ?? [])]; if (!files.length) return; try { const shrunk = await Promise.all(files.slice(0, Math.max(0, 8 - photos.length)).map(shrink)); setPhotos((p) => [...p, ...shrunk].slice(0, 8)); setErr(""); } catch { setErr("یکی از عکس‌ها باز نشد. فایل‌های JPG یا PNG انتخاب کنید."); } e.target.value = ""; }} /></label>
+        <p className="text-sm text-muted">تا ۸ عکس برای هر خاطره؛ برای عکسِ ماهانه یک خاطره با عنوانِ ماه بسازید تا در آلبوم ماهانه کنار هم بیاید.</p>
         {err && <p role="alert" className="font-medium text-anar">{err}</p>}
         <Btn type="submit" className="w-full">ذخیرهٔ خاطره</Btn>
       </form>
@@ -100,6 +163,8 @@ export function Report() {
   const from = days[0] ?? today;
   const recent = state.logs.filter((l) => l.babyId === baby.id && (l.type === "temp" || l.type === "med" || l.type === "note") && isoOf(new Date(l.at)) >= from).sort((a, b) => b.at - a.at).slice(0, 25);
   const growth = state.growth.filter((g) => g.babyId === baby.id).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const insights = insightsFor(state.logs, baby, today);
+  const meds = state.medical.filter((x) => x.babyId === baby.id).sort((a, b) => (a.date < b.date ? 1 : -1));
   const m = Math.max(0, age.correctedDays) / 30.4375;
   const st = STAGES.filter((s) => s.from <= m).pop() ?? STAGES[0];
   const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-4 border-b border-line py-1.5"><dt className="text-muted">{k}</dt><dd className="font-bold">{v}</dd></div>;
@@ -118,6 +183,8 @@ export function Report() {
           {growth.length ? <><div className="grid gap-4 md:grid-cols-3">{(Object.keys(METRICS) as Metric[]).map((k) => { const last = [...growth].reverse().find((g) => g[k]); return <div key={k}><b>{METRICS[k].title}: </b>{last ? `${faNum(last[k]!, 2)} ${METRICS[k].unit} (${fmtDate(last.date, "numeric")})` : "ثبت نشده"}</div>; })}</div><div className="mt-3"><GrowthChart metric="weight" baby={baby} rows={growth} height={300} interactive={false} /></div></> : <p className="text-muted">اندازه‌ای ثبت نشده است.</p>}</section>
         <section><h3 className="mb-1 font-black">تکامل، {st.title}</h3><p><b>دیده نشده: </b>{st.items.filter((i) => !isChecked(`ms:${i.id}`)).map((i) => i.t).join("؛ ") || "همهٔ موارد دیده شده است."}</p></section>
         <section><h3 className="mb-1 font-black">دما، دارو و یادداشت‌ها</h3>{recent.length ? <ul className="divide-y divide-line">{recent.map((l) => <li key={l.id} className="flex gap-4 py-1.5"><span className="shrink-0 text-muted">{fmtDate(isoOf(new Date(l.at)), "numeric")}، {fmtTime(l.at)}</span><span>{[l.temp && `${faNum(l.temp)} درجه`, l.med, l.note].filter(Boolean).join("، ")}</span></li>)}</ul> : <p className="text-muted">موردی ثبت نشده است.</p>}</section>
+        <section><h3 className="mb-1 font-black">پروندهٔ پزشکی</h3>{meds.length ? <ul className="divide-y divide-line text-[0.95rem]">{meds.map((x) => <li key={x.id} className="flex flex-wrap gap-x-4 gap-y-0.5 py-1.5"><span className="shrink-0 text-muted">{fmtDate(x.date, "numeric")}</span><span><b>{x.title}</b>{x.value ? ` — ${x.value}${x.unit ? ` ${x.unit}` : ""}` : ""}{x.place ? ` (${x.place})` : ""}{x.detail ? `؛ ${x.detail}` : ""}</span></li>)}</ul> : <p className="text-muted">رکورد پزشکی‌ای ثبت نشده است (صفحهٔ «پرونده پزشکی»).</p>}</section>
+        {insights.length > 0 && <section><h3 className="mb-1 font-black">روند تغذیه و خواب (توصیف ثبت‌ها)</h3><ul className="list-disc space-y-1 ps-5 text-[0.95rem]">{insights.map((ins) => <li key={ins.id}><b>{ins.title}: </b>{ins.body}</li>)}</ul><p className="mt-1 text-sm text-muted">این بخش فقط میانگین ثبت‌های خانواده است و تشخیص پزشکی نیست.</p></section>}
       </article>
     </div>
   );
@@ -180,6 +247,10 @@ export function Settings() {
             if (on && perm !== "granted") setPerm(await requestNotificationPermission());
           }} items={[{ id: "yes", t: "روشن" }, { id: "no", t: "خاموش" }]} />
         </div>
+        <div>
+          <span className="mb-1 block text-sm font-medium">ساعت یادآوری روزانه (قطره‌ها و یادآورهای بدون ساعتِ مشخص)</span>
+          <Choice label="ساعت یادآوری روزانه" value={S.reminderHour ?? "09:00"} onChange={(v) => upd({ reminderHour: v })} items={[{ id: "07:00", t: "۷ صبح" }, { id: "08:00", t: "۸ صبح" }, { id: "09:00", t: "۹ صبح" }, { id: "12:00", t: "ظهر" }, { id: "18:00", t: "۶ عصر" }, { id: "20:00", t: "۸ شب" }]} />
+        </div>
         {perm === "granted" && S.notifications && <Btn variant="line" onClick={async () => { if (!(await showTestNotification())) toast("اعلان نشان داده نشد؛ تنظیمات گوشی را بررسی کنید"); }}><Bell size={18} />آزمایش اعلان</Btn>}
       </section>
       <section className="mb-8"><h2 className="mb-1 text-lg font-black">داده‌های شما</h2><p className="mb-3 text-muted">همه‌چیز فقط در همین دستگاه نگه داشته می‌شود و جایی فرستاده نمی‌شود. با حذف برنامه یا پاک شدن دادهٔ مرورگر از بین می‌رود؛ هر هفته پشتیبان بگیرید.</p>
@@ -197,7 +268,7 @@ export function Settings() {
           <p>{wipe === "all" ? "همهٔ نوزادان، ثبت‌ها، نمودارها و خاطرات پاک می‌شود و برگشت ندارد. اول پشتیبان بگیرید." : "ثبت‌ها، نمودار رشد و خاطرات این نوزاد پاک می‌شود و برگشت ندارد."}</p>
           <div className="mt-5 grid grid-cols-2 gap-3"><Btn variant="line" onClick={() => setWipe(null)}>نگه داشتن</Btn><Btn variant="danger" onClick={() => {
             if (wipe === "all") set(() => EMPTY);
-            else { const id = wipe.id; set((s) => { const f = <T extends { babyId: string }>(a: T[]) => a.filter((x) => x.babyId !== id); const o = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith(`${id}|`))) as Record<string, T>; const babies = s.babies.filter((b) => b.id !== id); return { ...s, babies, activeId: babies[0]?.id ?? null, logs: f(s.logs), growth: f(s.growth), memories: f(s.memories), appts: f(s.appts), timers: f(s.timers), checks: o(s.checks), daily: o(s.daily) }; }); }
+            else { const id = wipe.id; set((s) => { const f = <T extends { babyId: string }>(a: T[]) => a.filter((x) => x.babyId !== id); const o = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith(`${id}|`))) as Record<string, T>; const babies = s.babies.filter((b) => b.id !== id); return { ...s, babies, activeId: babies[0]?.id ?? null, logs: f(s.logs), growth: f(s.growth), memories: f(s.memories), appts: f(s.appts), timers: f(s.timers), customReminders: f(s.customReminders), medical: f(s.medical), checks: o(s.checks), daily: o(s.daily) }; }); }
             setWipe(null);
           }}>حذف</Btn></div>
         </Sheet>

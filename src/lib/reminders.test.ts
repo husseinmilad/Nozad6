@@ -73,3 +73,37 @@ describe("dueReminders — نوبت، قطره، EPDS", () => {
     expect(addJMonths("2026-01-01", 2)).toBe("2026-03-02");
   });
 });
+
+import { occurrencesBetween } from "./reminders";
+import type { CustomReminder } from "./store";
+
+describe("یادآور هوشمند — تکرار و ساعت", () => {
+  const mk = (p: Partial<CustomReminder>): CustomReminder => ({ id: "r1", babyId: "b1", title: "قطرهٔ آهن", kind: "drop", date: "2026-01-01", repeat: "daily", doneDates: [], ...p });
+
+  it("تکرار روزانه، هفتگی و ماهانه را ایستارِ شمسی بسط می‌دهد و تاریخ پایان را رعایت می‌کند", () => {
+    expect(occurrencesBetween(mk({}), "2026-01-01", "2026-01-03")).toEqual(["2026-01-01", "2026-01-02", "2026-01-03"]);
+    expect(occurrencesBetween(mk({ repeat: "weekly" }), "2026-01-01", "2026-01-20")).toEqual(["2026-01-01", "2026-01-08", "2026-01-15"]);
+    expect(occurrencesBetween(mk({ repeat: "monthly" }), "2026-01-01", "2026-03-05")).toEqual(["2026-01-01", "2026-01-31", "2026-03-02"]);
+    expect(occurrencesBetween(mk({ endDate: "2026-01-02" }), "2026-01-01", "2026-01-10")).toEqual(["2026-01-01", "2026-01-02"]);
+    expect(occurrencesBetween(mk({ repeat: "none" }), "2026-01-02", "2026-01-10")).toEqual([]);
+  });
+
+  it("امروز را بر حسب ساعت، فردا را «به‌زودی» و یک‌بارهٔ انجام‌نشده را عقب‌افتاده نشان می‌دهد", () => {
+    const dueToday = dueReminders(base({ custom: [mk({ date: "2026-01-11", time: "09:00" })] }));
+    expect(dueToday.find((r) => r.id.startsWith("custom:"))?.urgency).toBe("due");
+    const notYet = dueReminders(base({ custom: [mk({ date: "2026-01-11", time: "18:00" })] }));
+    expect(notYet.find((r) => r.id.startsWith("custom:"))?.urgency).toBe("soon");
+    const doneToday = dueReminders(base({ custom: [mk({ date: "2026-01-11", time: "09:00", doneDates: ["2026-01-11"] })] }));
+    expect(ids(doneToday)).not.toContain("custom:r1:2026-01-11");
+    expect(ids(doneToday)).toContain("custom:r1:2026-01-12"); // نوبت فردای تکرار روزانه سر جایش است
+    const late = dueReminders(base({ custom: [mk({ repeat: "none", date: "2026-01-09" })] }));
+    expect(late.find((r) => r.id.startsWith("custom:"))?.urgency).toBe("overdue");
+    const tomorrow = dueReminders(base({ custom: [mk({ date: "2026-01-12" })] }));
+    expect(tomorrow.find((r) => r.id.startsWith("custom:"))?.urgency).toBe("soon");
+  });
+
+  it("ساعت روزانهٔ سفارشی برای قطره‌ها جای ساعت ۹ را می‌گیرد", () => {
+    const list = dueReminders(base({ now: new Date(2026, 0, 11, 7, 30), reminderHour: "07:00" }));
+    expect(ids(list)).toContain("vit:2026-01-11");
+  });
+});

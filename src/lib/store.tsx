@@ -36,10 +36,33 @@ export interface Log {
   note?: string;
 }
 export interface Growth { id: string; babyId: string; date: ISO; weight?: number; length?: number; head?: number }
-export interface Memory { id: string; babyId: string; date: ISO; title: string; text?: string; photo?: string }
+export interface Memory { id: string; babyId: string; date: ISO; title: string; text?: string; /** عکسِ اول (سازگاری با داده‌های قدیمی) */ photo?: string; /** همهٔ عکس‌های این خاطره؛ عکسِ اول همان photo است */ photos?: string[] }
 export interface Appointment { id: string; babyId: string; date: ISO; time?: string; title: string; place?: string; done?: boolean }
 export interface Epds { id: string; date: ISO; score: number; selfHarm: boolean }
-export interface Timer { kind: "breast" | "sleep" | "tummy"; babyId: string; startedAt: number; side?: "left" | "right"; segStart?: number; left?: number; right?: number }
+export interface Timer { kind: "breast" | "sleep" | "tummy" | "med"; babyId: string; startedAt: number; side?: "left" | "right"; segStart?: number; left?: number; right?: number; /** نام دارو برای تایمر دارو */ medName?: string }
+
+/** یادآورِ ساختِ کاربر با ساعت و تکرار؛ doneDates تاریخِ انجامِ هر نوبت است */
+export type ReminderRepeat = "none" | "daily" | "weekly" | "monthly";
+export type ReminderKind = "med" | "drop" | "vaccine" | "appt" | "care";
+export interface CustomReminder {
+  id: string; babyId: string; title: string; kind: ReminderKind;
+  /** تاریخِ شروع (ISO) */ date: ISO;
+  /** ساعتِ یادآوری "HH:MM"؛ نبودش یعنی ساعتِ روزانهٔ تنظیمات */
+  time?: string;
+  repeat: ReminderRepeat;
+  /** تاریخِ پایانِ تکرار (ISO) */
+  endDate?: ISO;
+  note?: string;
+  doneDates: ISO[];
+}
+
+/** رکوردِ پروندهٔ پزشکی: فقط ثبتِ خودِ کاربر؛ تفسیرِ نتیجه با پزشک است */
+export type MedicalKind = "lab" | "screening" | "blood" | "jaundice" | "allergy" | "prescription" | "hospital" | "note";
+export type MedicalResult = "normal" | "abnormal" | "pending";
+export interface MedicalRecord {
+  id: string; babyId: string; kind: MedicalKind; date: ISO; title: string;
+  value?: string; unit?: string; result?: MedicalResult; place?: string; detail?: string;
+}
 
 export interface State {
   v: 1;
@@ -56,12 +79,14 @@ export interface State {
   daily: Record<string, true>;
   favs: string[];
   timers: Timer[];
-  settings: { theme: "light" | "dark" | "auto"; fontScale: number; arabicScale: number; /** تاریخ آخرین پشتیبانِ گرفته‌شده (ISO) */ lastBackup?: ISO; /** اعلان‌های محلی یادآوری روشن است؟ */ notifications?: boolean };
+  customReminders: CustomReminder[];
+  medical: MedicalRecord[];
+  settings: { theme: "light" | "dark" | "auto"; fontScale: number; arabicScale: number; /** تاریخ آخرین پشتیبانِ گرفته‌شده (ISO) */ lastBackup?: ISO; /** اعلان‌های محلی یادآوری روشن است؟ */ notifications?: boolean; /** ساعتِ یادآوریِ روزانه "HH:MM" */ reminderHour?: string };
 }
 
 export const EMPTY: State = {
   v: 1, babies: [], activeId: null, logs: [], growth: [], memories: [], appts: [], epds: [],
-  checks: {}, daily: {}, favs: [], timers: [],
+  checks: {}, daily: {}, favs: [], timers: [], customReminders: [], medical: [],
   settings: { theme: "auto", fontScale: 1, arabicScale: 1 },
 };
 /** کلید محل ذخیرهٔ قدیمی (localStorage)؛ فقط برای مهاجرت به IndexedDB خوانده می‌شود */
@@ -89,7 +114,27 @@ export const sanitizeState = (raw: unknown): State => {
   const memories = list<Memory>(o.memories, (m) => typeof m.id === "string" && typeof m.babyId === "string" && typeof m.date === "string" && typeof m.title === "string");
   const appts = list<Appointment>(o.appts, (a) => typeof a.id === "string" && typeof a.babyId === "string" && typeof a.date === "string" && typeof a.title === "string");
   const epds = list<Epds>(o.epds, (e) => typeof e.id === "string" && typeof e.date === "string" && typeof e.score === "number").map((e) => ({ ...e, selfHarm: e.selfHarm === true }));
-  const timers = list<Timer>(o.timers, (t) => typeof t.babyId === "string" && typeof t.startedAt === "number" && (t.kind === "breast" || t.kind === "sleep" || t.kind === "tummy"));
+  const timers = list<Timer>(o.timers, (t) => typeof t.babyId === "string" && typeof t.startedAt === "number" && (t.kind === "breast" || t.kind === "sleep" || t.kind === "tummy" || t.kind === "med"));
+  const REPEATS: ReminderRepeat[] = ["none", "daily", "weekly", "monthly"];
+  const RKINDS: ReminderKind[] = ["med", "drop", "vaccine", "appt", "care"];
+  const customReminders: CustomReminder[] = list<CustomReminder>(o.customReminders, (r) => typeof r.id === "string" && typeof r.babyId === "string" && typeof r.title === "string" && typeof r.date === "string").map((r) => ({
+    ...r,
+    kind: RKINDS.includes(r.kind) ? r.kind : "care",
+    repeat: REPEATS.includes(r.repeat) ? r.repeat : "none",
+    time: typeof r.time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) ? r.time : undefined,
+    doneDates: isStrArr(r.doneDates) ? r.doneDates : [],
+  }));
+  const MKINDS: MedicalKind[] = ["lab", "screening", "blood", "jaundice", "allergy", "prescription", "hospital", "note"];
+  const medical: MedicalRecord[] = list<MedicalRecord>(o.medical, (m) => typeof m.id === "string" && typeof m.babyId === "string" && typeof m.date === "string" && typeof m.title === "string").map((m) => ({
+    ...m,
+    kind: MKINDS.includes(m.kind) ? m.kind : "note",
+    result: m.result === "normal" || m.result === "abnormal" || m.result === "pending" ? m.result : undefined,
+  }));
+  for (const mm of memories) {
+    const extra = isStrArr((mm as Memory).photos) ? (mm as Memory).photos! : [];
+    const all = [...extra, ...(extra.includes(mm.photo ?? "") || !mm.photo ? [] : [mm.photo!])];
+    if (all.length) { mm.photos = all; mm.photo = all[0]; }
+  }
   const checks: Record<string, ISO> = {};
   if (isObj(o.checks)) for (const [k, v] of Object.entries(o.checks)) if (typeof v === "string") checks[k] = v;
   const daily: Record<string, true> = {};
@@ -101,9 +146,10 @@ export const sanitizeState = (raw: unknown): State => {
     arabicScale: typeof s.arabicScale === "number" && s.arabicScale >= 0.5 && s.arabicScale <= 2.5 ? s.arabicScale : 1,
     ...(typeof s.lastBackup === "string" ? { lastBackup: s.lastBackup } : {}),
     ...(s.notifications === true ? { notifications: true } : {}),
+    ...(typeof s.reminderHour === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(s.reminderHour) ? { reminderHour: s.reminderHour } : {}),
   };
   return {
-    v: 1, babies, logs, growth, memories, appts, epds, timers, checks, daily, settings,
+    v: 1, babies, logs, growth, memories, appts, epds, timers, checks, daily, settings, customReminders, medical,
     activeId: typeof o.activeId === "string" && babies.some((b) => b.id === o.activeId) ? o.activeId : (babies[0]?.id ?? null),
     favs: isStrArr(o.favs) ? o.favs : [],
   };

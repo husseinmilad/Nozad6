@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 export type PageId =
-  | "home" | "tracker" | "growth" | "vaccines" | "guide" | "milestones" | "care" | "danger"
+  | "home" | "tracker" | "reminders" | "growth" | "vaccines" | "medical" | "guide" | "milestones" | "care" | "danger"
   | "duas" | "amal" | "names" | "trad" | "mother" | "tools" | "sounds" | "journal" | "report" | "settings" | "sources";
 
 export interface Route { page: PageId; param?: string }
