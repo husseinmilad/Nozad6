@@ -34,32 +34,74 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      # تازه‌ترین cmdline-tools همیشه نصب می‌شود (sdkmanager قدیمیِ رانر ممکن است مخزن جدید را نشناسد)
+      # تازه‌ترین cmdline-tools + نصب پلتفرم 37. اگر sdkmanager پکیج 37 را پیدا نکرد،
+      # زیپ‌ها مستقیم از XML رسمی مخزن گوگل دانلود و در جای درست باز می‌شوند.
       - name: نصب Android SDK 37
         run: |
           set +e
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          DIAG="SDK_ROOT=$SDK_ROOT"
+          export SDK_ROOT
           mkdir -p "$SDK_ROOT/cmdline-tools"
-          TOOLS_XML=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml); DIAG="$DIAG curlxml_rc=$?"
-          LATEST_TOOLS=$(printf '%s' "$TOOLS_XML" | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | sort -u -t- -k3 -n | tail -1)
-          DIAG="$DIAG latest=$LATEST_TOOLS"
+          LATEST_TOOLS=$(curl -fsSL https://dl.google.com/android/repository/repository2-3.xml | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | sort -u -t- -k3 -n | tail -1)
           if [ -n "$LATEST_TOOLS" ]; then
-            curl -fsSL -o /tmp/cmdtools.zip "https://dl.google.com/android/repository/$LATEST_TOOLS"; DIAG="$DIAG zip_rc=$?"
+            curl -fsSL -o /tmp/cmdtools.zip "https://dl.google.com/android/repository/$LATEST_TOOLS"
             rm -rf "$SDK_ROOT/cmdline-tools/latest"
-            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"; DIAG="$DIAG unzip_rc=$?"
+            unzip -q /tmp/cmdtools.zip -d "$SDK_ROOT/cmdline-tools"
             mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest" 2>/dev/null
           fi
           export PATH="$SDK_ROOT/cmdline-tools/latest/bin:$PATH"
           hash -r
-          DIAG="$DIAG sdkmanager=$(command -v sdkmanager) ver=$(sdkmanager --version 2>&1 | head -1) java=$(java -version 2>&1 | head -1)"
           { yes | sdkmanager --licenses >/dev/null 2>&1; } || true
-          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" >/tmp/sdk-install.log 2>&1; DIAG="$DIAG install1_rc=$?"
-          if ! sdkmanager --list_installed 2>/dev/null | grep -q "platforms;android-37"; then
-            sdkmanager "platforms;android-37" "platform-tools" >>/tmp/sdk-install.log 2>&1; DIAG="$DIAG install2_rc=$?"
+          sdkmanager "platform-tools" "platforms;android-37" "build-tools;37.0.0" >/tmp/sdk-install.log 2>&1
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            echo "sdkmanager بستهٔ 37 را پیدا نکرد؛ نصب مستقیم از مخزن گوگل:"
+            python3 - <<'PYEOF'
+          import io, os, urllib.request, xml.etree.ElementTree as ET, zipfile
+          sdk = os.environ["SDK_ROOT"]
+          xml = urllib.request.urlopen("https://dl.google.com/android/repository/repository2-3.xml").read()
+          root = ET.fromstring(xml)
+          def find_url(path):
+              for rp in root.iter():
+                  if rp.tag.endswith("remotePackage") and rp.get("path") == path:
+                      for arch in rp.iter():
+                          if arch.tag.endswith("archive"):
+                              host = arch.findtext(".//{*}host-os")
+                              url = arch.findtext(".//{*}url")
+                              if host in (None, "linux") and url:
+                                  return url
+              return None
+          def install(path, dest):
+              url = find_url(path)
+              print(path, "->", url, flush=True)
+              if not url:
+                  return False
+              data = urllib.request.urlopen("https://dl.google.com/android/repository/" + url).read()
+              z = zipfile.ZipFile(io.BytesIO(data))
+              names = z.namelist()
+              top = names[0].split("/")[0] if names and "/" in names[0] else ""
+              os.makedirs(dest, exist_ok=True)
+              for n in names:
+                  rel = n[len(top) + 1:] if top and n.startswith(top + "/") else n
+                  if not rel:
+                      continue
+                  target = os.path.join(dest, rel)
+                  if n.endswith("/"):
+                      os.makedirs(target, exist_ok=True)
+                  else:
+                      os.makedirs(os.path.dirname(target), exist_ok=True)
+                      with open(target, "wb") as f:
+                          f.write(z.read(n))
+              return True
+          ok1 = install("platforms;android-37", os.path.join(sdk, "platforms", "android-37"))
+          ok2 = install("build-tools;37.0.0", os.path.join(sdk, "build-tools", "37.0.0"))
+          print("platform37:", ok1, "build-tools37:", ok2, flush=True)
+          PYEOF
           fi
-          if ! sdkmanager --list_installed 2>/dev/null | grep -q "platforms;android-37"; then
-            echo "::error::android-37 نصب نشد | $DIAG | tail=$(tail -3 /tmp/sdk-install.log | tr '\n' ' ') | avail37=$(sdkmanager --list 2>&1 | grep -oE '(platforms|build-tools);37[^ |]*' | head -5 | tr '\n' ' ')"
+          mkdir -p "$SDK_ROOT/licenses"
+          printf '%s\n\n' "8933bad161af4178b1185d1a37fbf41ea5269c55" "d56f5187479451eabf01fb78af6dfcb131a6481e" "24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK_ROOT/licenses/android-sdk-license"
+          printf '%s\n\n' "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_ROOT/licenses/android-sdk-preview-license"
+          if [ ! -f "$SDK_ROOT/platforms/android-37/android.jar" ]; then
+            echo "::error::android-37 نصب نشد | log_tail=$(tail -3 /tmp/sdk-install.log | tr '\n' ' ') | platforms=$(ls "$SDK_ROOT/platforms" 2>&1 | tr '\n' ' ') | build-tools=$(ls "$SDK_ROOT/build-tools" 2>&1 | tr '\n' ' ')"
             exit 1
           fi
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
