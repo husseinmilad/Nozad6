@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ویجت «صدقه و ثبت سریع»: دو درگاه صدقهٔ داخل خانه + ورود سریع به ثبت روزانه -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_char_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:padding="8dp">
+
+    <TextView
+        android:id="@+id/w_char_emdad"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:background="@drawable/widget_btn_saffron"
+        android:fontFamily="@font/vazirmatn_bold"
+        android:gravity="center"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:text="صدقه کمیته امداد"
+        android:textColor="#14243D"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/w_char_mahak"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_btn_teal"
+        android:fontFamily="@font/vazirmatn_bold"
+        android:gravity="center"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:text="صدقه خیریه محک"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/w_char_quick"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_btn_ghost"
+        android:fontFamily="@font/vazirmatn_bold"
+        android:gravity="center"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp"
+        android:text="ثبت سریع"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp" />
+</LinearLayout>

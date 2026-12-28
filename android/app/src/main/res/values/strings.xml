@@ -4,4 +4,6 @@
     <string name="title_activity_main">گهواره</string>
     <string name="package_name">ir.gahvareh.app</string>
     <string name="custom_url_scheme">ir.gahvareh.app</string>
+    <string name="widget_status_desc">وضعیت امروز نوزاد، یادآوری پیش رو و ثبت سریع</string>
+    <string name="widget_charity_desc">صدقهٔ کمیته امداد و خیریه محک + ثبت سریع</string>
 </resources>

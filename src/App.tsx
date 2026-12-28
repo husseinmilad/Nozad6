@@ -8,6 +8,7 @@ import { dueReminders } from "@/lib/reminders";
 import { notifyDueReminders } from "@/lib/notify";
 import { isNative } from "@/lib/platform";
 import { cancelNativeReminders, initNativeNotificationTap, syncNativeReminders } from "@/lib/native-notify";
+import { buildWidgetSnapshot, pushWidgetSnapshot } from "@/lib/widgets";
 import { Btn, Callout, Sheet } from "@/components/ui";
 import { LogSheet, TimerBar } from "@/components/logs";
 import { BabyForm } from "@/components/BabyForm";
@@ -162,6 +163,47 @@ function Shell() {
       cleanupBack = () => { void handle.remove(); };
     });
     return () => { cleanupTap?.(); cleanupBack?.(); };
+  }, []);
+
+  // ویجت‌های صفحهٔ اصلی اندروید: اسنپ‌شات وضعیت امروز نوزاد برای نمایش روی هوم‌اسکرین (فقط APK)
+  useEffect(() => {
+    if (!isNative || !ready || !state.babies.length) return;
+    const id = window.setTimeout(() => {
+      void pushWidgetSnapshot(buildWidgetSnapshot(state, baby, today));
+    }, 700);
+    return () => window.clearTimeout(id);
+  }, [ready, state.babies.length, baby, state.logs, state.checks, state.daily, state.appts, state.epds, state.customReminders, today]);
+
+  // دیپ‌لینک‌ها از ویجت/میانبرها (gahvareh://log/breast و…)؛ هم اجرای سرد و هم گرم
+  useEffect(() => {
+    if (!isNative) return;
+    let alive = true;
+    let handle: { remove: () => void } | undefined;
+    const LOG_TYPES: LogType[] = ["breast", "bottle", "pump", "sleep", "diaper", "temp", "med", "tummy", "bath", "note"];
+    const PAGES: Record<string, string> = { home: "home", tracker: "tracker", reminders: "reminders", vaccines: "vaccines", growth: "growth", mother: "mother", journal: "journal", medical: "medical", duas: "duas" };
+    const apply = (raw?: string | null): void => {
+      if (!raw) return;
+      try {
+        const u = new URL(raw);
+        if (u.hostname === "log") {
+          const type = u.pathname.split("/").filter(Boolean)[0];
+          if (type && LOG_TYPES.includes(type as LogType)) {
+            window.location.hash = "#/tracker";
+            openLog(type as LogType);
+          }
+          return;
+        }
+        const page = PAGES[u.hostname] ?? PAGES[u.pathname.replace("/", "")];
+        if (page) window.location.hash = `#/${page}`;
+      } catch { /* نشانی نامعتبر را نادیده بگیر */ }
+    };
+    void import("@capacitor/app").then(async ({ App: CapApp }) => {
+      if (!alive) return;
+      handle = await CapApp.addListener("appUrlOpen", (e) => apply(e.url));
+      const launch = await CapApp.getLaunchUrl().catch(() => null);
+      if (alive) apply(launch?.url);
+    });
+    return () => { alive = false; handle?.remove(); };
   }, []);
 
   if (!ready) return <Splash />;
