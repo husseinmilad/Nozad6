@@ -10,6 +10,8 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // پلاگین چاپ سفارشی (PrintManager) — تعریف در PrinterPlugin.java
         registerPlugin(PrinterPlugin.class);
+        // هم‌گام‌سازی اسنپ‌شات ویجت‌های صفحهٔ اصلی — تعریف در WidgetsPlugin.java
+        registerPlugin(WidgetsPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

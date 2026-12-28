@@ -18,7 +18,36 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- دیپ‌لینک ویجت‌ها و میانبرها: gahvareh://log/breast و gahvareh://vaccines و… -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gahvareh" />
+            </intent-filter>
         </activity>
+
+        <!-- ویجت‌های صفحهٔ اصلی -->
+        <receiver
+            android:name=".StatusWidgetProvider"
+            android:exported="true"
+            android:label="گهواره — امروز نوزاد">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_status_info" />
+        </receiver>
+
+        <receiver
+            android:name=".CharityWidgetProvider"
+            android:exported="true"
+            android:label="گهواره — صدقه و ثبت سریع">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_charity_info" />
+        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"
