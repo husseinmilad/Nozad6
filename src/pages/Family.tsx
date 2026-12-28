@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bell, Download, FileSpreadsheet, ImagePlus, Pencil, Plus, Printer, Trash2, Upload, UserPlus } from "lucide-react";
 import { EMPTY, lastDays, readBackup, sumDay, uid, useApp, type Baby, type Memory, type State } from "@/lib/store";
 import { diffDays, fa, faNum, fmtAge, fmtDate, fmtTime, isoOf, jAge, relDays, todayISO } from "@/lib/jalali";
@@ -11,8 +11,11 @@ import { GrowthChart } from "./Growth";
 import { BabyForm } from "@/components/BabyForm";
 import { InstallButton } from "@/components/Install";
 import { useInstallMode } from "@/lib/pwa";
-import { notificationPermission, requestNotificationPermission, showTestNotification } from "@/lib/notify";
+import { askNotifyPermission, currentNotifyPermission, showAnyTestNotification } from "@/lib/notify";
 import { downloadCSV, logsToCSV } from "@/lib/export";
+import { saveTextFile } from "@/lib/save";
+import { printReport } from "@/lib/printer";
+import { isNative } from "@/lib/platform";
 import { Btn, Callout, Choice, DateField, Empty, Field, PageHead, Sheet, Tabs } from "@/components/ui";
 
 /* ───────── دفتر خاطرات ───────── */
@@ -170,7 +173,7 @@ export function Report() {
   const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-4 border-b border-line py-1.5"><dt className="text-muted">{k}</dt><dd className="font-bold">{v}</dd></div>;
   return (
     <div>
-      <div className="no-print"><PageHead title="گزارش پزشک" lead="خلاصهٔ یک‌صفحه‌ای برای ویزیت؛ چاپ کنید یا به‌صورت PDF ذخیره کنید."><Btn onClick={() => window.print()}><Printer size={18} />چاپ یا PDF</Btn></PageHead>
+      <div className="no-print"><PageHead title="گزارش پزشک" lead="خلاصهٔ یک‌صفحه‌ای برای ویزیت؛ چاپ کنید یا به‌صورت PDF ذخیره کنید."><Btn onClick={() => void printReport()}><Printer size={18} />چاپ یا PDF</Btn></PageHead>
         <Tabs label="بازه" value={span} onChange={setSpan} items={[{ id: "7", t: "۷ روز" }, { id: "14", t: "۱۴ روز" }, { id: "30", t: "۳۰ روز" }]} /></div>
       <article className="panel mt-4 space-y-6 p-5 sm:p-8">
         <header className="border-b-2 border-ink pb-3"><h2 className="text-2xl font-black">{baby.name}</h2><p>{baby.sex === "girl" ? "دختر" : "پسر"}، {fmtAge(baby.birthDate, today)}، متولد {fmtDate(baby.birthDate)}، {fa(baby.gestWeeks)} هفته</p><p className="text-sm text-muted">تهیه‌شده در {fmtDate(today, "full")}</p></header>
@@ -199,14 +202,11 @@ export function Settings() {
   const file = useRef<HTMLInputElement>(null);
   const S = state.settings;
   const installed = useInstallMode() === "installed";
-  const [perm, setPerm] = useState(notificationPermission());
+  const [perm, setPerm] = useState<string>("default");
+  useEffect(() => { void currentNotifyPermission().then(setPerm); }, []);
   const upd = (p: Partial<State["settings"]>) => set((s) => ({ ...s, settings: { ...s.settings, ...p } }));
-  const save = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: "application/json" }));
-    a.download = `gahvareh-${fmtDate(todayISO(), "numeric").replace(/\//g, "-")}.json`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const save = async () => {
+    await saveTextFile(`gahvareh-${fmtDate(todayISO(), "numeric").replace(/\//g, "-")}.json`, JSON.stringify(state), "application/json");
     upd({ lastBackup: todayISO() });
     toast("نسخهٔ پشتیبان ساخته شد");
   };
@@ -233,7 +233,7 @@ export function Settings() {
         <div><span className="mb-1 block text-sm font-medium">اندازهٔ نوشته (در همهٔ برنامه)</span><Choice label="اندازهٔ نوشته" value={String(S.fontScale)} onChange={(v) => upd({ fontScale: Number(v) })} items={[{ id: "0.92", t: "کوچک" }, { id: "1", t: "معمولی" }, { id: "1.12", t: "بزرگ" }, { id: "1.25", t: "بزرگ‌تر" }]} /></div>
         <div><span className="mb-1 block text-sm font-medium">اندازهٔ متن عربی (دعا و قرآن)</span><Choice label="اندازهٔ متن عربی" value={String(S.arabicScale)} onChange={(v) => upd({ arabicScale: Number(v) })} items={[{ id: "0.9", t: "کوچک" }, { id: "1", t: "معمولی" }, { id: "1.2", t: "بزرگ" }, { id: "1.4", t: "بزرگ‌تر" }, { id: "1.6", t: "خیلی بزرگ" }]} /></div></section>
       <section className="mb-8 space-y-4"><h2 className="text-lg font-black">یادآوری‌ها</h2>
-        <p className="text-muted">وقتی روشن است، موعد واکسن و مراقبت، نوبت پزشک، قطره‌های روزانه و تکرار پرسش‌نامهٔ مادر را با اعلانِ گوشی یادآوری می‌کنیم. اعلان فقط وقتی ساخته می‌شود که برنامه باز (یا نصب‌شده در پس‌زمینه) باشد؛ برای وقتی بسته است، دکمهٔ «تقویم (.ics)» در صفحهٔ واکسن و بنر «یادآوری امروز» در خانه همان کار را می‌کنند.</p>
+        <p className="text-muted">وقتی روشن است، موعد واکسن و مراقبت، نوبت پزشک، قطره‌های روزانه، یادآورهای هوشمند و تکرار پرسش‌نامهٔ مادر را با اعلانِ گوشی یادآوری می‌کنیم. {isNative ? "در اپلیکیشن، یادآوری‌های ۱۴ روز آینده از پیش رزرو می‌شوند و حتی وقتی برنامه بسته است هم می‌رسند؛ با هر تغییری در ثبت‌ها خودکار به‌روز می‌شوند." : "اعلانِ نسخهٔ مرورگر فقط وقتی ساخته می‌شود که برنامه باز (یا نصب‌شده در پس‌زمینه) باشد؛ برای وقتی بسته است، دکمهٔ «تقویم (.ics)» در صفحهٔ واکسن و بنر «یادآوری امروز» در خانه همان کار را می‌کنند."}</p>
         {perm === "unsupported"
           ? <Callout tone="warn" title="این مرورگر اعلان را پشتیبانی نمی‌کند">در آیفون، اعلان فقط در برنامهٔ نصب‌شده می‌آید. در هر صورت بنر «یادآوری امروز» در خانه و خروجی تقویم همیشه کار می‌کنند.</Callout>
           : perm === "denied"
@@ -244,14 +244,14 @@ export function Settings() {
           <Choice label="اعلان یادآوری‌ها" value={S.notifications ? "yes" : "no"} onChange={async (v) => {
             const on = v === "yes";
             upd({ notifications: on });
-            if (on && perm !== "granted") setPerm(await requestNotificationPermission());
+            if (on && perm !== "granted") setPerm(await askNotifyPermission());
           }} items={[{ id: "yes", t: "روشن" }, { id: "no", t: "خاموش" }]} />
         </div>
         <div>
           <span className="mb-1 block text-sm font-medium">ساعت یادآوری روزانه (قطره‌ها و یادآورهای بدون ساعتِ مشخص)</span>
           <Choice label="ساعت یادآوری روزانه" value={S.reminderHour ?? "09:00"} onChange={(v) => upd({ reminderHour: v })} items={[{ id: "07:00", t: "۷ صبح" }, { id: "08:00", t: "۸ صبح" }, { id: "09:00", t: "۹ صبح" }, { id: "12:00", t: "ظهر" }, { id: "18:00", t: "۶ عصر" }, { id: "20:00", t: "۸ شب" }]} />
         </div>
-        {perm === "granted" && S.notifications && <Btn variant="line" onClick={async () => { if (!(await showTestNotification())) toast("اعلان نشان داده نشد؛ تنظیمات گوشی را بررسی کنید"); }}><Bell size={18} />آزمایش اعلان</Btn>}
+        {perm === "granted" && S.notifications && <Btn variant="line" onClick={async () => { if (!(await showAnyTestNotification())) toast("اعلان نشان داده نشد؛ تنظیمات گوشی را بررسی کنید"); }}><Bell size={18} />آزمایش اعلان</Btn>}
       </section>
       <section className="mb-8"><h2 className="mb-1 text-lg font-black">داده‌های شما</h2><p className="mb-3 text-muted">همه‌چیز فقط در همین دستگاه نگه داشته می‌شود و جایی فرستاده نمی‌شود. با حذف برنامه یا پاک شدن دادهٔ مرورگر از بین می‌رود؛ هر هفته پشتیبان بگیرید.</p>
         {!S.lastBackup
@@ -259,7 +259,7 @@ export function Settings() {
           : diffDays(S.lastBackup, todayISO()) > 7
             ? <div className="mb-3"><Callout tone="warn" title={`${relDays(diffDays(todayISO(), S.lastBackup))} پشتیبان گرفتید`}>پشتیبان تازه بگیرید؛ این نسخه فقط تا {fmtDate(S.lastBackup)} را دارد.</Callout></div>
             : <p className="mb-3 text-[0.95rem] text-leaf"><b>آخرین پشتیبان: {fmtDate(S.lastBackup, "long")}</b></p>}
-        <div className="flex flex-wrap gap-2"><Btn onClick={save}><Download size={18} />گرفتن پشتیبان</Btn><Btn variant="line" onClick={() => file.current?.click()}><Upload size={18} />بازگرداندن</Btn><Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={() => { downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />خروجی CSV ثبت‌ها</Btn><Btn variant="ghost" className="text-anar" onClick={() => setWipe("all")}><Trash2 size={18} />پاک کردن همه</Btn></div>
+        <div className="flex flex-wrap gap-2"><Btn onClick={save}><Download size={18} />گرفتن پشتیبان</Btn><Btn variant="line" onClick={() => file.current?.click()}><Upload size={18} />بازگرداندن</Btn><Btn variant="line" disabled={!state.logs.some((l) => l.babyId === baby.id)} onClick={async () => { await downloadCSV(`gahvareh-logs-${baby.id}.csv`, logsToCSV(state.logs, baby)); toast("خروجی CSV ساخته شد"); }}><FileSpreadsheet size={18} />خروجی CSV ثبت‌ها</Btn><Btn variant="ghost" className="text-anar" onClick={() => setWipe("all")}><Trash2 size={18} />پاک کردن همه</Btn></div>
         <input ref={file} type="file" accept="application/json,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void restore(f); e.target.value = ""; }} />
         {err && <p role="alert" className="mt-3 font-medium text-anar">{err}</p>}</section>
       {edit && <Sheet title={edit === "new" ? "نوزاد تازه" : `ویرایش ${edit.name}`} onClose={() => setEdit(null)}><BabyForm edit={edit === "new" ? undefined : edit} onDone={() => setEdit(null)} /></Sheet>}

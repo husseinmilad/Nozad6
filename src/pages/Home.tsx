@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowLeft, ChevronDown, Droplets, HandHeart, Milk, Moon, Phone, Plus, Square } from "lucide-react";
+import { ArrowLeft, ChevronDown, Droplets, HandHeart, HeartHandshake, Milk, Moon, Phone, Plus, Square } from "lucide-react";
 import { useApp, sumDay, type LogType } from "@/lib/store";
 import { addDays, ago, diffDays, fa, fmtAge, fmtDate, fmtDur, relDays } from "@/lib/jalali";
 import { go } from "@/lib/nav";
@@ -138,6 +138,18 @@ export function Home({ openLog }: { openLog: (t?: LogType) => void }) {
             );
           })}
         </div>
+      </section>
+
+      {/* میانبر صدقه: درگاه پرداخت دو خیریهٔ شناخته‌شده؛ در برگهٔ تازه باز می‌شوند تا از برنامه بیرون نروید */}
+      <section aria-label="صدقه" className="grid grid-cols-2 gap-2">
+        <a href="https://sama.emdad.ir/Sama" target="_blank" rel="noopener noreferrer"
+          className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-saffron-soft px-3 text-center font-bold text-saffron transition hover:brightness-95 active:scale-[0.98]">
+          <HandHeart size={20} aria-hidden />صدقه کمیته امداد
+        </a>
+        <a href="https://mahak-charity.org/online-payment/" target="_blank" rel="noopener noreferrer"
+          className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl bg-teal-soft px-3 text-center font-bold text-teal transition hover:brightness-95 active:scale-[0.98]">
+          <HeartHandshake size={20} aria-hidden />صدقه خیریه محک
+        </a>
       </section>
 
       {/* راهنمای هفتهٔ انتخاب‌شده */}

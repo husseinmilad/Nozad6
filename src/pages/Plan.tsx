@@ -42,7 +42,7 @@ export function Vaccines({ param }: { param?: string }) {
             })),
             ...appts.filter((a) => !a.done).map((a) => ({ uid: `appt-${a.id}`, title: a.title, date: a.date, time: a.time, location: a.place })),
           ];
-          downloadICS("gahvareh-calendar.ics", events);
+          void downloadICS("gahvareh-calendar.ics", events);
           toast("فایل تقویم ساخته شد؛ در تقویم گوشی واردش کنید");
         }}><CalendarPlus size={18} />تقویم (.ics)</Btn>
         <Btn onClick={() => setForm(true)}><Plus size={18} />نوبت پزشک</Btn>

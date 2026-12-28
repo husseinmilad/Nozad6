@@ -6,6 +6,8 @@ import { go, useRoute, type PageId } from "@/lib/nav";
 import { search } from "@/lib/search";
 import { dueReminders } from "@/lib/reminders";
 import { notifyDueReminders } from "@/lib/notify";
+import { isNative } from "@/lib/platform";
+import { cancelNativeReminders, initNativeNotificationTap, syncNativeReminders } from "@/lib/native-notify";
 import { Btn, Callout, Sheet } from "@/components/ui";
 import { LogSheet, TimerBar } from "@/components/logs";
 import { BabyForm } from "@/components/BabyForm";
@@ -117,10 +119,11 @@ function Shell() {
   useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [page, param, state.babies.length > 0]);
   useEffect(() => { document.title = `${ALL.find((x) => x.id === page)?.t ?? "خانه"} | گهواره`; }, [page]);
 
-  // اعلان محلی: تا وقتی اپ باز است هر دقیقه و با برگشت به پیش‌زمینه، یادآوری‌های رسیده را نشان بده.
+  // اعلان محلیِ وب: تا وقتی اپ باز است هر دقیقه و با برگشت به پیش‌زمینه، یادآوری‌های رسیده را نشان بده.
   // (سروری در کار نیست؛ برای وقتی اپ بسته است، خروجی تقویم و بنر خانه پوشش می‌دهند.)
+  // در APK این کار را زمان‌بندی نیتیو (اثر بعدی) انجام می‌دهد.
   useEffect(() => {
-    if (!ready || !state.settings.notifications || !state.babies.length) return;
+    if (isNative || !ready || !state.settings.notifications || !state.babies.length) return;
     let alive = true;
     const run = () => {
       if (!alive || document.visibilityState !== "visible") return;
@@ -132,6 +135,34 @@ function Shell() {
     document.addEventListener("visibilitychange", run);
     return () => { alive = false; window.clearInterval(id); document.removeEventListener("visibilitychange", run); };
   }, [ready, state.settings.notifications, state.settings.reminderHour, state.babies.length, baby, state.checks, state.daily, state.appts, state.epds, state.customReminders, today]);
+
+  // اعلان زمان‌بندی‌شدهٔ نیتیو (APK): موعدهای ۱۴ روز آینده از پیش رزرو می‌شوند و با هر تغییر
+  // در ثبت‌ها (تیک قطره، واکسن انجام‌شده، یادآور تازه و…) دوباره هم‌گام می‌شوند؛ با خاموش‌کردن
+  // از تنظیمات، همه لغو می‌شوند. گیر فقط وقتی برنامه باز است اجرا می‌شود، ولی رزروها می‌مانند.
+  useEffect(() => {
+    if (!isNative || !ready || !state.babies.length) return;
+    if (!state.settings.notifications) { void cancelNativeReminders(); return; }
+    const id = window.setTimeout(() => {
+      void syncNativeReminders({ baby, today, checks: state.checks, daily: state.daily, appts: state.appts, epds: state.epds, custom: state.customReminders, reminderHour: state.settings.reminderHour });
+    }, 600);
+    return () => window.clearTimeout(id);
+  }, [ready, state.settings.notifications, state.settings.reminderHour, state.babies.length, baby, state.checks, state.daily, state.appts, state.epds, state.customReminders, today]);
+
+  // APK: لمس اعلان → صفحهٔ مربوط؛ دکمهٔ برگشت اندروید → صفحهٔ قبل یا کمینه‌سازی برنامه
+  useEffect(() => {
+    if (!isNative) return;
+    let cleanupTap: (() => void) | undefined;
+    let cleanupBack: (() => void) | undefined;
+    void initNativeNotificationTap().then((fn) => { cleanupTap = fn; });
+    void import("@capacitor/app").then(async ({ App: CapApp }) => {
+      const handle = await CapApp.addListener("backButton", () => {
+        if (window.location.hash && window.location.hash !== "#/home") window.history.back();
+        else void CapApp.minimizeApp();
+      });
+      cleanupBack = () => { void handle.remove(); };
+    });
+    return () => { cleanupTap?.(); cleanupBack?.(); };
+  }, []);
 
   if (!ready) return <Splash />;
   if (!state.babies.length) return <Welcome />;

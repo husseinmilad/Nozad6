@@ -2,3 +2,15 @@ node_modules/
 dist/
 *.local
 .DS_Store
+
+# امضای اندروید — کلید امضا هرگز کامیت نمی‌شود (ساختن و نگهداری: docs/ANDROID.md)
+*.keystore
+*.jks
+keystore.properties
+android/keystore.properties
+
+# خروجی‌های هم‌گام‌سازی Capacitor — در CI و هنگام بیلد لوکال دوباره ساخته می‌شوند
+android/app/src/main/assets/public/
+android/app/src/main/assets/capacitor.config.json
+android/app/src/main/assets/capacitor.plugins.json
+android/app/src/main/assets/native-bridge.js
